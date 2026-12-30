@@ -1,7 +1,8 @@
 # screenshots · 方式 A 截图 + MANIFEST
 
-来源：`/var/lib/rayai/data/tasks/11/i3137/screenshots/`（最终组合窗 i3137/i3146，5 轮）
-与 `/var/lib/rayai/data/tasks/11/i3078/screenshots/`（EBX8 窗单轮）；均为 R6 收窗后的取证副本，
+来源：`/var/lib/rayai/data/tasks/11/i3137/screenshots/`（最终组合窗 i3137/i3146，5 轮）、
+`/var/lib/rayai/data/tasks/11/i3078/screenshots/`（EBX8 窗单轮）与
+`/var/lib/rayai/data/tasks/11/i3164/screenshots/`（next rebuild 窗，新 kvm pair，3 轮）；均为 R6 收窗后的取证副本，
 拷贝未改内容。
 
 ## 1. 最终组合窗（i3137，A2 run.sh `9db22d7f` + EBX8 QEMU `0cbd02ba`，full-72）
@@ -26,7 +27,20 @@
 | `ul_final_20261230_175436.meta.txt` | 截图元数据 |
 | `ul_report_i3078_shot.json` / `.md` | 同轮 ul_detect 报告（total 91.2，S） |
 
-## 3. 汇总文件
+## 3. next rebuild 窗截图（i3164，新 kvm pair `9687B612`/`00EC020E` + A2 `9db22d7f` + EBX8 `0cbd02ba`，full-72）
+
+| # | 文件 | 字节 | sha256 | 对应轮次 / label | total / grade |
+|---|---|---:|---|---|---:|
+| 1 | `ul_final_20261230_211141.png` | 63,069 | `05753d64f4f722d1c6f6b0641824222b005e6e29373619df41468c9db0f35d90` | i3164_combo_1 | **95.65 S**（顶棚） |
+| 2 | `ul_final_20261230_211152.png` | 65,116 | `95a61d6cb6d1c45bc6ca7fb1bcf306f97cd88b8b1be9ceaa52a141508d001c9a` | i3164_combo_2 | 94.73 S |
+| 3 | `ul_final_20261230_211202.png` | 65,107 | `a1ee4027ebd7742b04724d84d4089b8f89ff4ec8ef63194e0602d8d7be98cc68` | i3164_combo_3 | 95.28 S |
+
+- 3 轮合计：95.65 / 94.73 / 95.28（全 S）；mean **95.22**、median **95.28**、min **94.73**、max **95.65**。
+- 每张均配对同轮 `ul_report_i3164_combo_<n>.{json,md}` 与 `ul_final_20261230_2111*.meta.txt`（WayA_CopyFromScreen）。
+- 窗 21:06:08–21:23:59 CST，窗后已 reverse 回旧对（`95F9EB6F`/`6584426815`）；对账见
+  `../docs/ADDENDUM_i3164_next_rebuild_window.md`。
+
+## 4. 汇总文件
 
 - `MANIFEST.md`：截图总表 + ≥8 项扣分/差异 + 报告配对（由 `i3085/90_manifest.py` 生成）。
 - `SHA256SUMS`：本目录全部文件的相对路径 sha256（`sha256sum -c SHA256SUMS` 可自验）。

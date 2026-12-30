@@ -16,3 +16,4 @@
 用 `scripts/apply_qemu_patch_series.sh` 或 `scripts/build_qemu_10.2.1.sh` 依次应用。
 
 - 去虚拟化二期最终版 KVM 补丁见 `ul_detect/kvm/FINAL_kvm-7.0.0-48-nohv-dvfio_head.patch`（980 行，取代本目录 v1 872 行）；QEMU CPUID.1 EBX=8 补丁见 `ul_detect/qemu/nohv_cpuid1_ebx_lp8.diff`。
+- 去虚拟化二期 v2 new pair 增量：`ul_detect/kvm/NEXT_REBUILD_02_combined_next_kvm_rebuild.diff`（132 行；需与 FINAL 主补丁叠加，产生 kvm `9687B612…`/kvm-intel `00EC020E…`）。

@@ -98,3 +98,27 @@ INC_DRY_RC=0
 > 采用该补丁后 ul_detect 分数（详见 `../docs/11_uldetect_hardening.md`）：
 > full-72 63.59 → 75.17（i2957 RDTSCP clamp）→ 88.67/92.13/92.50（i2964 clampfix，i2977 三轮）；
 > 叠加 xsave 候选后 90.91/95.65/95.65/94.73/94.72（i3067 五轮）。
+
+## 4. next rebuild 应用态实测（i3164 窗，2026-12-30 21:06–21:24 CST；实测后已 reverse 回旧对）
+
+> 本节记录 next rebuild 新 pair 的实测台账（与 §2/§3 的现役 head 补丁/现役 pair 区分；i3164 收窗后
+> `01_module_swap_root.sh reverse` 已把 live 回滚到 §3 的 `65844268154C8CDC0768CF5` / zst `f7ea9fac…`）。
+
+| 项 | 值 |
+|---|---|
+| 增量 patch | `NEXT_REBUILD_02_combined_next_kvm_rebuild.diff`（132 行，sha `ebf9308a4fd1152530b3ef0a1ec0a6b519556a9c7959f1575f59d9ebc080fa35`；candA + CAND-RULE） |
+| `kvm.ko`（新）srcversion | `9687B612A8DAC45AAF4083F` |
+| `kvm.ko`（新）sha256 / size | `993003969dd40dfe5599ad30b1235e51d55f8bbd93c22a73780574e7455ed948` / 28570552 B |
+| `kvm.ko.zst`（新）sha256 / size | `02b6148e6581d61abc2d128b71676294991e374e19ed30a125e36ad40334fb8f` / 5310669 B |
+| `kvm-intel.ko`（新）srcversion | `00EC020E3AC3D0B497347B6` |
+| `kvm-intel.ko`（新）sha256 / size | `7a0df2fc02089994eb041f5c7aaacc326e0c607728474692a4cc7ccd4909ed99` / 12645888 B |
+| `kvm-intel.ko.zst`（新）sha256 / size | `e378665ec2ab58fb86dbc00988c9a7f01bf9576cc07b86a11d0c9bbd2cbcc206` / 2218729 B |
+| 成对约束 | **必须成对替换**（`__kcrctab_gpl` 107/181 CRC 变化；`rmmod kvm_intel`→`rmmod kvm`，`insmod` 新 kvm→kvm-intel） |
+| 窗内 run.sh | A2 `9db22d7fafa5d7e633914670baf60fcdfc8d4f2a51be947b3d0cf60082d349e0`（窗后回 `62a7c46f`） |
+| 窗内 QEMU | private_ebx8 `0cbd02babb83cc4674e6adcfe27fd0c16d24a3da15eba8d5bf3031f2ed950c0c`（锚点 `1007a416` 未动） |
+| 模块参数 | `nohv_tf_dbfix=1 nohv_locky_B=3000 nohv_locky_SLOPE=200 nohv_locky_MIN=2300 nohv_locky_FLOOR=5000` |
+| 实测结果（3 轮 full-72） | **95.65 / 94.73 / 95.28**（全 S；mean 95.22、median 95.28、min 94.73、max 95.65=顶棚） |
+| 回滚点（现行 live） | kvm sv `95F9EB6F1AC8658C1FB9B0D`（zst `da50b22b…`）/ kvm-intel sv `65844268154C8CDC0768CF5`（zst `f7ea9fac…`） |
+
+台账细节见 `NEXT_REBUILD_KVM_BUILD_RECORD.txt`、`NEXT_REBUILD_KVM_PATCH_NOTES.md` §5 与
+`../docs/ADDENDUM_i3164_next_rebuild_window.md`；短窗待填见 `../docs/SHORTWIN_TBD_CHECKLIST.md`。

@@ -29,15 +29,18 @@ BAD_NAME = {"certs_pass.txt"}
 
 # path -> (category, purpose, source)
 M = {
-    "README.md": ("TOP", "交付包总览：A–G 素材清单、sha 台账、最终组合窗（fill_final 已填）、EBX8 对账 (§4.1)、审计落包 (§7)", "i3109/i3117/i3125/i3137"),
+    "README.md": ("TOP", "交付包总览：A–G 素材清单、sha 台账、最终组合窗（fill_final 已填）、EBX8 对账 (§4.1)、审计落包 (§7)、next rebuild 增补 (§8)、i3164 实测窗 / i3181 短窗补齐 / i3188 终值冻结 (§9)", "i3109/i3117/i3125/i3137/i3161/i3177/i3188"),
     "MANIFEST.md": ("TOP", "本台账（逐文件 文件名/字节/sha256/用途/来源 + A–G 分类台账）", "i3109/i3117/i3125 tools/gen_manifest.py"),
     # ---- A: KVM ----
     "kvm/FINAL_kvm-7.0.0-48-nohv-dvfio_head.patch": ("A", "主交付 KVM 补丁：相对 pristine linux-7.0.0 单一 patch（980 行，含 nohv 集 + RDTSCP clamp + i2964 clampfix）", "i3100"),
     "kvm/INC_from_nohv-dvfio_to_head.patch": ("A", "增量 KVM 补丁：基线 nohv-dvfio → head（298 行，含 nested.c / x86.h / clampfix）", "i3100"),
     "kvm/base_kvm-7.0.0-48-nohv-dvfio.patch": ("A", "基线参考补丁（872 行；非交付补丁，仅供增量对照）", "i3100"),
     "kvm/component_vmx_clampfix_i2964.diff": ("A", "组件 diff：仅 vmx.c/vmx.h 的 i2964 clampfix（备查）", "i3100"),
-    "kvm/KVM_PATCH_NOTES.md": ("A", "KVM 补丁说明：来源树/文件 sha/内容清单/dry-run 验证", "i3100"),
+    "kvm/KVM_PATCH_NOTES.md": ("A", "KVM 补丁说明：来源树/文件 sha/内容清单/dry-run 验证；§4 next rebuild 应用态实测（i3164 新 kvm pair sv 9687B612/00EC020E、patch ebf9308a、已 reverse）", "i3100/i3177"),
     "kvm/KVM_BUILD_RECORD.txt": ("A", "KVM 构建记录（kvm/kvm-intel ko sha、srcversion 65844268154C8CDC0768CF5）", "i3100"),
+    "kvm/NEXT_REBUILD_02_combined_next_kvm_rebuild.diff": ("A", "next rebuild 整合补丁（NON-APPLIED 预置）：candA + CAND-RULE 单一 patch，132 行，sha ebf9308a…，基线=上一版 head 四件（vmx.c 630a0b63 等）；真实树 dry-run rc=0", "i3140/i3158"),
+    "kvm/NEXT_REBUILD_KVM_PATCH_NOTES.md": ("A", "next rebuild 增量说明：基线四件 sha / hunk 摘要 / apply-reverse / dry-run 复验 / GATE2 nice bug 修复引用（i3147 patched 02）；§5 i3164 实测结果（95.65/94.73/95.28，已 reverse）", "i3158/i3177"),
+    "kvm/NEXT_REBUILD_KVM_BUILD_RECORD.txt": ("A", "next rebuild 新模块台账（i3152 编译暂存）：kvm sv 9687B612… / kvm-intel sv 00EC020E… + ko/zst sha + size；必须成对替换；kvm-amd 不暂存；i3164 实测并已回滚到现役 pair", "i3152/i3158/i3177"),
     # ---- B: QEMU ----
     "qemu/nohv_cpuid1_ebx_lp8.diff": ("B", "QEMU 10.2.1 补丁：CPUID.1:EBX[23:16] 夹到 8（19 行，5813b025…）", "i3100"),
     "qemu/BUILD_RECORD.txt": ("B", "私有 QEMU 构建记录（0cbd02ba… / 85,055,808 B；锚点 1007a416… 未动）", "i3068/i3078"),
@@ -53,15 +56,18 @@ M = {
     "configs/run.sh.pin_candidate_3014.diff": ("C", "i3014 host pinning 候选 1-hunk diff（NON-APPLIED；81dc…/3c3c6145…）", "i3014"),
     "configs/host_pin_vcpu0_7_i3014.sh": ("C", "i3014 host pinning helper（NON-APPLIED；pin CPU0..7 的 CPU N/KVM 线程到 host 0..7 + renice）", "i3014"),
     "configs/99-kvm-nohv-locky.conf": ("C", "modprobe 参数：nohv_locky_B=3000 SLOPE=200 MIN=2300 FLOOR=5000", "i3100"),
-    "configs/CONFIGS.md": ("C", "configs 说明：run.sh 版本台账 / xsave diff / 8c-36c 两档 / 模块参数 / 脚本", "i3100"),
+    "configs/CONFIGS.md": ("C", "configs 说明：run.sh 版本台账 / xsave diff / 8c-36c 两档 / 模块参数 / 脚本（含 next rebuild 新 pair 说明）", "i3100/i3177"),
     # ---- D: docs ----
-    "docs/11_uldetect_hardening.md": ("D", "主文档：ul_detect 63.59→95.65 记录、逐项诊断、候选采纳/证伪、验收口径、回滚（含最终组合窗最终值 §9）", "i3100（草稿）/i3137"),
+    "docs/11_uldetect_hardening.md": ("D", "主文档：ul_detect 63.59→95.65 记录、逐项诊断、候选采纳/证伪、验收口径、回滚（含最终组合窗 §9 与 i3164 next rebuild 行）；§5.3 残余项与已知 flake 口径（i3176 tlb/rsb gate flake、i3181 pafish 51/7 偏离、复现口径）；§10 增补（candA / CAND-RULE / xsave-EBX8-pin / GATE2 fix；§10.6 8 个 NR 槽位已填 i3164 值 + i3188 重填 regress_conclusion；§10.7 短窗槽位已由 i3181/i3188 填值；§10.8 new kvm pair 台账）", "i3100（草稿）/i3137/i3161/i3177/i3188"),
     "docs/ul_detect_72_item_matrix.md": ("D", "72 项 × 9 轮逐项矩阵（基线→clampfix→xsave→EBX8）", "i3100"),
     "docs/xsave_reconcile_i3083.md": ("D", "i3067 XSAVE 五轮逐项对账（95.65 顶棚失分构成、flaky 分析）", "i3083"),
     "docs/ebx8_reconcile_i3107.md": ("D", "i3078 EBX8 四轮逐项对账（87.37/92.50/91.58/91.20、顶棚 92.50、失分构成、非PASS并集12==off8、Fisher全p≥0.128、raw_leak亚形态与P2候选、F1 B1–B7 判据/容差/回滚序）", "i3107/i3125"),
     "docs/ADDENDUM_i31xx_ebx8_reconcile.md": ("D", "i3125 EBX8 对账落包说明：与 i3117 冻结记录的关系（supersedes 为当前冻结态，保留旧记录）、本次改动台账与重算后 MANIFEST sha", "i3125"),
+    "docs/ADDENDUM_i3158_next_rebuild_preset.md": ("D", "i3158 next rebuild 预置副本说明（NON-APPLIED）：与 i3125 冻结基线关系（supersedes 待窗后 apply）、增补台账、占位清单、窗后一键 apply 序；i3161 已对账并入本包", "i3158/i3161"),
     "docs/ADDENDUM_i3137_final_freeze.md": ("D", "i3137 最终组合窗 fill_final 冻结记录：A2 run.sh 9db22d7f + EBX8 QEMU 0cbd02ba，5 轮 90.53/95.28/94.35/94.72/95.28（mean 94.032，median 94.72，best 95.28）；本次改动与重扫", "i3137"),
-    "docs/README_MATERIALS.md": ("D", "GitHub README 素材汇总（分数时间线/残余项/sha 台账/截图路径/关键结论；含 EBX8 对账摘要 §7）", "i3100/i3095/i3125"),
+    "docs/ADDENDUM_i3164_next_rebuild_window.md": ("D", "i3164 next rebuild 实测窗与 i3177 终值预备副本 ADDENDUM：3 轮 95.65/94.73/95.28 全 S、12 件截图 sha、五工具/GPU/CPU-Z、§10.6 填值台账、短窗补测终值（i3181）与 i3188 终值冻结（§8）、冻结复验", "i3177/i3188"),
+    "docs/SHORTWIN_TBD_CHECKLIST.md": ("D", "短窗 `[TBD-SHORTWIN]` 清单已填（i3181 短窗终值：pafish 51/7/0、al-khaser 270/234/4、vmpcheck×3 3/3、guest 还原态、CPUID 探针 0xB sub1 EBX=0x24、contention 未做）与一键 apply 序（i3188 已执行）", "i3177/i3188"),
+    "docs/README_MATERIALS.md": ("D", "GitHub README 素材汇总（分数时间线/残余项与 flake 口径/sha 台账/截图路径/关键结论；含 EBX8 对账摘要 §7、i3164 next rebuild 行、i3181 短窗补齐与 i3188 终值冻结注记）", "i3100/i3095/i3125/i3137/i3177/i3188"),
     "docs/ADDENDUM_i3117_name_sha_audit.md": ("D", "i3116/i3117 名实一致 / sha-数字可追溯审计落包：i3005 映射、84.29=25P/2W/3E、vanguard 扣分 1.14、nohv33 等价口径、对 i3095/05 与 i3047 handoff 的更正", "i3116/i3117"),
     "docs/name_sha_ledger_i3116.tsv": ("D", "文件名→实际 sha256→正确来源/正确 sha 的全量映射表（i3005 两件名实不符 + run.sh 各档 + i3101 候选 + kvm/qemu/截图复核）", "i3116/i3117"),
     # ---- E: screenshots ----
@@ -69,9 +75,9 @@ M = {
     "screenshots/ul_final_20261230_175436.meta.txt": ("E", "截图元数据（方式/时间/进程/轮次/对应报告）", "i3078"),
     "screenshots/ul_report_i3078_shot.json": ("E", "同轮 ul_detect 报告 JSON（total 91.2，S）", "i3078"),
     "screenshots/ul_report_i3078_shot.md": ("E", "同轮 ul_detect 报告 Markdown", "i3078"),
-    "screenshots/MANIFEST.md": ("E", "截图 MANIFEST：总表 + ≥8 项扣分/差异 + 报告配对（i3137 5 轮 + i3078 单轮）", "i3085 90_manifest.py"),
-    "screenshots/SHA256SUMS": ("E", "截图目录 sha256 自验清单（相对路径）", "i3085"),
-    "screenshots/SCREENSHOTS_README.md": ("E", "截图目录说明（i3137 组合窗 5 轮 + i3078 单轮；方式 A）", "i3100/i3137"),
+    "screenshots/MANIFEST.md": ("E", "截图 MANIFEST：总表 + ≥8 项扣分/差异 + 报告配对（i3137 5 轮 + i3078 单轮 + i3164 3 轮；9 截图全配对）", "i3085 90_manifest.py / i3177 重建"),
+    "screenshots/SHA256SUMS": ("E", "截图目录 sha256 自验清单（相对路径；38 行，含 i3164 12 件）", "i3085/i3177"),
+    "screenshots/SCREENSHOTS_README.md": ("E", "截图目录说明（i3137 组合窗 5 轮 + i3078 单轮 + i3164 next rebuild 3 轮；方式 A）", "i3100/i3137/i3177"),
     "screenshots/ul_final_20261230_200456.png": ("E", "方式 A 截图：i3137 组合窗 combo_1（90.53 S）", "i3137（i3085 工具）"),
     "screenshots/ul_final_20261230_200456.meta.txt": ("E", "截图元数据：combo_1（90.53 S）", "i3137"),
     "screenshots/ul_report_i3119_combo_1.json": ("E", "同轮 ul_detect 报告 JSON（90.53 S）", "i3137"),
@@ -92,6 +98,18 @@ M = {
     "screenshots/ul_final_20261230_200710.meta.txt": ("E", "截图元数据：combo_5（95.28 S）", "i3137"),
     "screenshots/ul_report_i3119_combo_5.json": ("E", "同轮 ul_detect 报告 JSON（95.28 S）", "i3137"),
     "screenshots/ul_report_i3119_combo_5.md": ("E", "同轮报告 Markdown（95.28 S）", "i3137"),
+    "screenshots/ul_final_20261230_211141.png": ("E", "方式 A 截图：i3164 next rebuild 窗 combo_1（95.65 S，顶棚）", "i3164（i3085 工具）"),
+    "screenshots/ul_final_20261230_211141.meta.txt": ("E", "截图元数据：i3164_combo_1（95.65 S）", "i3164"),
+    "screenshots/ul_report_i3164_combo_1.json": ("E", "同轮 ul_detect 报告 JSON（95.65 S）", "i3164"),
+    "screenshots/ul_report_i3164_combo_1.md": ("E", "同轮报告 Markdown（95.65 S）", "i3164"),
+    "screenshots/ul_final_20261230_211152.png": ("E", "方式 A 截图：i3164 next rebuild 窗 combo_2（94.73 S）", "i3164（i3085 工具）"),
+    "screenshots/ul_final_20261230_211152.meta.txt": ("E", "截图元数据：i3164_combo_2（94.73 S）", "i3164"),
+    "screenshots/ul_report_i3164_combo_2.json": ("E", "同轮 ul_detect 报告 JSON（94.73 S）", "i3164"),
+    "screenshots/ul_report_i3164_combo_2.md": ("E", "同轮报告 Markdown（94.73 S）", "i3164"),
+    "screenshots/ul_final_20261230_211202.png": ("E", "方式 A 截图：i3164 next rebuild 窗 combo_3（95.28 S）", "i3164（i3085 工具）"),
+    "screenshots/ul_final_20261230_211202.meta.txt": ("E", "截图元数据：i3164_combo_3（95.28 S）", "i3164"),
+    "screenshots/ul_report_i3164_combo_3.json": ("E", "同轮 ul_detect 报告 JSON（95.28 S）", "i3164"),
+    "screenshots/ul_report_i3164_combo_3.md": ("E", "同轮报告 Markdown（95.28 S）", "i3164"),
     # ---- F: eval scripts / tools ----
     "eval_scripts/01_guest_capture_ul.ps1": ("F", "方式 A 截图脚本（guest CopyFromScreen；-Attach/-Launch）", "i3085"),
     "eval_scripts/02_host_qmp_screendump.sh": ("F", "方式 B 兜底：QMP screendump（只读）", "i3085"),
@@ -107,10 +125,11 @@ M = {
     "eval_scripts/README.md": ("F", "eval_scripts 说明表（工具→原路径→用途；不含秘密）", "i3100"),
     "tools/gen_manifest.py": ("F", "本包 manifest 生成器（MANIFEST.md + MANIFEST.sha256；fail-closed 拒 certs/禁用扩展名）", "i3109"),
     "tools/fill_final.py": ("F", "最终组合窗填入脚本：[ul_report JSON+MD+截图] → 填最终组合窗占位 → 重算 MANIFEST/sha（默认 dry-run；--dry-run 显式接受，i3122 25_ 1-hunk 并入 i3125）", "i3109/i3122/i3125"),
+    "tools/fill_next_rebuild.py": ("F", "next rebuild 槽位填入脚本（须先于 fill_final）：--ledger <json> 填 docs/11_uldetect_hardening.md §10 的 8 个 NR 槽位并重算 MANIFEST（默认 dry-run）", "i3158"),
     # ---- G: SECURITY ----
-    "SECURITY/README.md": ("G", "秘密卫生说明（扫描结论 + 命中处置 + i3087 脱敏治理结论 + i3116/i3117 审计落包 + i3125 EBX8 对账落包/重冻结）", "i3109/i3117/i3125"),
+    "SECURITY/README.md": ("G", "秘密卫生说明（扫描结论 + 命中处置 + i3087 脱敏治理结论 + i3116/i3117 审计落包 + i3125 EBX8 对账落包/重冻结 + i3137 最终冻结 + i3158/i3161 next rebuild 预置重扫 + i3177 终值预备重扫 + i3188 终值冻结重扫）", "i3109/i3117/i3125/i3137/i3161/i3177/i3188"),
     "SECURITY/verify_no_secrets.py": ("G", "只读秘密扫描器（运行期读 certs_pass.txt，不回显；自排除自身）", "i3100/i3109"),
-    "SECURITY/secret_scan_result.txt": ("G", "扫描结果：i3125 冻结复验 files_scanned=52 hits=0 + 命中处置史 + 独立复核", "i3109/i3117/i3125"),
+    "SECURITY/secret_scan_result.txt": ("G", "扫描结果：i3137 最终冻结 files_scanned=75 hits=0 + i3158 预置/i3161 rebase/i3177 终值预备/i3188 终值冻结重扫段（files_scanned=94 hits=0）+ 命中处置史 + 独立复核", "i3109/i3117/i3125/i3137/i3161/i3177/i3188"),
 }
 
 CAT_TITLE = {
@@ -213,10 +232,10 @@ def main():
 
     title = "# DELIVERY_FOR_GIT · MANIFEST（逐文件台账 + A–G 分类）\n"
     hdr = (
-        "\n生成：2026-12-30（任务 11 / i3100 骨架 + i3109 收尾补齐 + i3117 审计落包/冻结复验 + i3125 EBX8 对账落包/重冻结 + i3137 最终组合窗 fill_final 冻结；工具 `tools/gen_manifest.py`，可重复运行幂等）。\n"
+        "\n生成：2026-12-30（任务 11 / i3100 骨架 + i3109 收尾补齐 + i3117 审计落包/冻结复验 + i3125 EBX8 对账落包/重冻结 + i3137 最终组合窗 fill_final 冻结 + i3161 rebase 并入 i3158 next rebuild 增补 + i3164 next rebuild 实测窗（新 kvm pair，3 轮 95.65/94.73/95.28）+ i3177 终值预备副本 + i3181 短窗补齐（六项 `[TBD-SHORTWIN]` 落值）+ i3188 终值冻结（apply 到 DELIVERY_FOR_GIT，supersedes i3137）；工具 `tools/gen_manifest.py`，可重复运行幂等）。\n"
         "验证：`cd DELIVERY_FOR_GIT && sha256sum -c MANIFEST.sha256`（LC_ALL=C 相对路径；覆盖除 `MANIFEST.sha256` 自身外的全部文件，含本文件）。\n"
         "红线：`certs/` 不在包内；口令/私钥/pfx 不入包；本台账只列 sha256，不含任何秘密。\n"
-        "审计提示：i3106/fact 3116「名实不符/sha 可追溯」审计**已落盘**（i3117）→ 见 `docs/ADDENDUM_i3117_name_sha_audit.md` + `docs/name_sha_ledger_i3116.tsv`；EBX8 四轮对账已落盘（i3125）→ 见 `docs/ebx8_reconcile_i3107.md` + `docs/ADDENDUM_i31xx_ebx8_reconcile.md`（supersedes i3117 冻结为当前冻结态，i3117 记录保留）；本台账为 i3125 重冻结版，包内任何改动后须重跑本工具并按 SECURITY/README.md §2.2 重扫。\n"
+        "审计提示：i3106/fact 3116「名实不符/sha 可追溯」审计**已落盘**（i3117）→ 见 `docs/ADDENDUM_i3117_name_sha_audit.md` + `docs/name_sha_ledger_i3116.tsv`；EBX8 四轮对账已落盘（i3125）→ 见 `docs/ebx8_reconcile_i3107.md` + `docs/ADDENDUM_i31xx_ebx8_reconcile.md`（supersedes i3117 冻结为当前冻结态，i3117 记录保留）；本台账为 **i3188 终值冻结**版（i3137 最终冻结 + i3161 rebase + i3164 next rebuild 实测 + i3177 终值预备 + i3181 短窗补齐；supersedes i3137），包内任何改动后须重跑本工具并按 SECURITY/README.md §2.2 重扫。\n"
     )
 
     lines = [title, hdr, "\n## 1. A–G 分类台账\n",

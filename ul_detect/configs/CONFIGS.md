@@ -57,6 +57,8 @@ options kvm_intel nohv_locky_B=3000 nohv_locky_SLOPE=200 nohv_locky_MIN=2300 noh
 - 说明：`B/SLOPE/MIN/FLOOR` 为 i112 序列感知 RDTSC clamp（rule 3 Locky 递增与 rule 4 cap）参数；
   i2964 clampfix 起 RDTSCP 路径**禁用 rule 3**，rule 1+2 cap = `min(500*cnt, 5000)`。
   最终 `kvm-intel` 模块 srcversion `65844268154C8CDC0768CF5`（zst sha `f7ea9fac…`）。
+- next rebuild 新 pair（i3164 窗实测，见 `../kvm/KVM_PATCH_NOTES.md` §4）：kvm sv `9687B612A8DAC45AAF4083F` /
+  kvm-intel sv `00EC020E3AC3D0B497347B6`，必须成对替换；i3164 实测后已 reverse 回旧对（现行 live 仍为上条）。
 
 ## 3. 应用/校验/回滚脚本
 

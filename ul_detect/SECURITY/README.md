@@ -5,7 +5,7 @@
 
 ## 1. 结论（一句话）
 
-**本包 CLEAN**：全包 75 个文件（扫描器自身自排除，包内共 76 文件）扫描 **0 命中** ——
+**本包 CLEAN**：全包 95 个文件（扫描器自身自排除后 94 文件；i3188 终值冻结包）扫描 **0 命中** ——
 无 pfx 口令字节、无 pfx/证书容器、无 PEM/PKCS12 私钥内容、无 `*.pfx/*.p12/*.key/*.kdbx/*.pass` 文件名。
 `certs/` 目录**从未拷入本包**；`certs_pass.txt` 只在任务 11 顶层（600），不在包内。
 
@@ -18,7 +18,7 @@
 | 扫描范围 | `DELIVERY_FOR_GIT/` 全树全部文件（含二进制 png/json），`SECURITY/` 自身也在扫描范围内（仅排除扫描器本文件，见 §2.1） |
 | 排除项 | `certs/` —— 本就不在包内，不拷；`certs_pass.txt` —— 不在包内；无其它排除 |
 | 结果文件 | `secret_scan_result.txt`（完整命令输出 + 扫描历史/处置 + 独立复核 + verdict） |
-| 最终结果 | `self_excluded=1 files_scanned=75 hits=0 EXIT_RC=0`（i3137 最终组合窗 fill_final 冻结复验；i3125 时为 52；i3117 时为 50；i3109 收尾时为 48） |
+| 最终结果 | `self_excluded=1 files_scanned=94 hits=0 EXIT_RC=0`（i3188 终值冻结包 = i3177 终值预备 95 文件填满 `[TBD-SHORTWIN]` 后同 95 文件；i3177 终值预备 94；i3161 rebase 80；i3137 冻结复验 75；i3158 预置 57；i3125 为 52；i3117 为 50；i3109 收尾为 48） |
 
 ### 2.1 命中历史与处置（全部为假阳性，已闭环）
 
@@ -31,6 +31,10 @@
 | 5 | **i3117 冻结复验**（新增 ADDENDUM + ledger 后 50 文件） | `files_scanned=50 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3117 段） |
 | 6 | **i3125 EBX8 对账落包/重冻结**（新增 `docs/ebx8_reconcile_i3107.md` + `docs/ADDENDUM_i31xx_ebx8_reconcile.md`，并更新 README/README_MATERIALS/gen_manifest/SECURITY 后包内 53 文件） | `files_scanned=52 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3125 段） |
 | 7 | **i3137 最终组合窗 fill_final 冻结**（新增 A2 run.sh/diff + 5 轮截图/报告/meta + ADDENDUM_i3137，更新 README/docs/configs/screenshots/tools/SECURITY；包内 76 文件） | `files_scanned=75 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3137 段） |
+| 8 | **i3158 next rebuild 预置副本（NON-APPLIED，独立目录）重扫**（53 冻结基线 + 5 新增 = 58 文件；冻结包未改） | `files_scanned=57 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3158 段） |
+| 9 | **i3161 rebase 副本重扫**（i3137 冻结 76 + i3158 增补 5 = 81 文件；在 `tasks/11/i3161/rebase_dryrun/` 副本上干跑，原 `DELIVERY_FOR_GIT/` 未改） | `files_scanned=80 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3161 段） |
+| 10 | **i3177 终值预备副本重扫**（i3161 rebase 81 + i3164 12 件截图/报告/meta + 2 新 docs = 95 文件；自有目录副本 `tasks/11/i3177/DELIVERY_FOR_GIT_final_prep/`，原 `DELIVERY_FOR_GIT/` 76 文件未改） | `files_scanned=94 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3177 段） |
+| 11 | **i3188 终值冻结重扫**（i3177 终值预备 95 文件填满 `[TBD-SHORTWIN]` 并重算 MANIFEST；先副本后 apply 到 `tasks/11/DELIVERY_FOR_GIT/`，supersedes i3137 冻结） | `files_scanned=94 hits=0 EXIT_RC=0` | 干净（结果见 `secret_scan_result.txt` 末尾 i3188 段） |
 
 - 独立复核（不同实现，`i3109/independent_scan.py`）：49 文件全扫
   → token 命中 0、pfx sha256 命中 0、PEM 私钥 0、禁用扩展名 0、
@@ -57,6 +61,10 @@
 | tasks/11 全量扫（i3087） | 790 文件（含 26 个 root-only 窗口目录）除秘密本体外 **0 泄漏**；本包为其子集 → 0 泄漏 |
 | i3106/i3116 审计（名实不符/替换告警） | **已入**（fact 3116 → i3117 落包）：`DELIVERY_FOR_GIT` 内**不含** i3005 两件名实不符副本（全树 grep 0 命中、sha `0c6264d3` 0 命中）→ 移除/替换 0 项；说明见 `docs/ADDENDUM_i3117_name_sha_audit.md` 与 `docs/name_sha_ledger_i3116.tsv`；i3117 冻结后重扫 hits=0 并重算 MANIFEST |
 | i3125 EBX8 对账落包 | **已入**：新增 `docs/ebx8_reconcile_i3107.md`（i3107 四轮对账 README-ready）+ `docs/ADDENDUM_i31xx_ebx8_reconcile.md`（supersedes i3117 冻结为当前冻结态，旧记录保留在 `tasks/11/i3117/`）；重算 MANIFEST 并重扫 hits=0 |
+| i3137 最终组合窗补录 | **已入**：`docs/ADDENDUM_i3137_final_freeze.md` + 5 轮截图/报告/meta + `configs/run.sh.candA2_combo*`；`fill_final.py` 填 9 处占位并重算 MANIFEST（`1a69c57e…`/75 行）；重扫 hits=0（files_scanned=75） |
+| i3158 / i3161 next rebuild 增补 | **NON-APPLIED 槽位**：i3158 预置副本（58 文件）→ i3161 对账 rebase 并入本包（81 文件）；新增 5 文件（`kvm/NEXT_REBUILD_*` ×3、`docs/ADDENDUM_i3158_next_rebuild_preset.md`、`tools/fill_next_rebuild.py`）+ §10（8 个 NR 占位，窗后由 fill_next_rebuild 填）；重扫 `files_scanned=80 hits=0` |
+| i3164 → i3177 终值预备副本 | **已实测并填值**：i3161 rebase 81 → 并入 i3164 next rebuild 窗 12 件截图/报告/meta（3 轮 95.65/94.73/95.28 S）+ 2 新 docs（`ADDENDUM_i3164_next_rebuild_window.md`、`SHORTWIN_TBD_CHECKLIST.md`），§10.6 的 8 个 NR 槽位由 `fill_next_rebuild.py` 填值，短窗待填原留 `[TBD-SHORTWIN]`；包内 95 文件；重扫 `files_scanned=94 hits=0` |
+| i3181 → i3188 终值冻结 | **已落值并 apply**：`[TBD-SHORTWIN]` 6 项由 i3181 短窗实测值填满（pafish 51/7/0、al-khaser 270/234/4、vmpcheck×3 3/3、guest 还原态、CPUID 探针、contention 未做）；`fill_next_rebuild.py` 重填 §10.6 `regress_conclusion` + `gen_manifest.py` 重算 MANIFEST；`sha256sum -c` 94/94 OK、`verify_no_secrets.py` hits=0；95 文件 apply 到 `tasks/11/DELIVERY_FOR_GIT`（supersedes i3137 冻结，备份 `tasks/11/i3188/DELIVERY_FOR_GIT_superseded_i3137_frozen/`） |
 
 ## 4. 本目录文件
 

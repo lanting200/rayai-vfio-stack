@@ -1,7 +1,7 @@
 # DELIVERY_FOR_GIT · 任务 11 交付素材包（UnderLens ul_detect 去虚拟化加固）
 
 本目录是供操作者 push 到 GitHub `lanting200/rayai-vfio-stack` 的**交付素材整包**
-（任务 11，2026-12-30；i3100 建骨架 → i3109 收尾补齐 → i3137 最终组合窗 → fill_final 冻结）。**push 由操作者执行**；本包只备素材。
+（任务 11，2026-12-30；i3100 建骨架 → i3109 收尾补齐 → i3137 最终组合窗 → i3161 rebase → i3164 next rebuild 实测 → i3177 终值预备 → i3181 短窗补齐 → **i3188 终值冻结**）。**push 由操作者执行**；本包只备素材。
 
 > **红线**：`certs/` 目录不拷入本包；pfx / 私钥 / 口令 / 脱敏清单一律不入 git；
 > 包内仅以 sha256 指代证书/口令（无明文）。详见 `SECURITY/README.md`。
@@ -12,7 +12,7 @@
 ```bash
 cd DELIVERY_FOR_GIT
 sha256sum -c MANIFEST.sha256          # LC_ALL=C 相对路径，逐文件校验（含 MANIFEST.md）
-python3 SECURITY/verify_no_secrets.py # 只读秘密扫描；预期 self_excluded=1 files_scanned=75 hits=0 rc=0
+python3 SECURITY/verify_no_secrets.py # 只读秘密扫描；预期 self_excluded=1 files_scanned=94 hits=0 rc=0（i3188 终值冻结 95 文件）
 ```
 
 - `MANIFEST.sha256`：整包逐文件 sha256 清单（排除 `certs/`；覆盖除自身外全部文件）。
@@ -29,7 +29,7 @@ python3 SECURITY/verify_no_secrets.py # 只读秘密扫描；预期 self_exclude
 | **D** | `docs/` | `11_uldetect_hardening.md`（主文档草稿：63.59→95.65 时间线、逐项诊断、候选采纳/证伪、验收口径、回滚）；`ul_detect_72_item_matrix.md`；`xsave_reconcile_i3083.md`；**`ebx8_reconcile_i3107.md`**（EBX8 四轮逐项对账：失分构成/Fisher/容差/F1 B1–B7 判据与回滚序）；`README_MATERIALS.md`（GitHub README 素材）；`ADDENDUM_i3117_name_sha_audit.md` + `name_sha_ledger_i3116.tsv`（i3116 名实一致/数字可追溯审计落包）；**`ADDENDUM_i31xx_ebx8_reconcile.md`**（i3125 EBX8 对账落包，supersedes i3117 冻结记录）；**`ADDENDUM_i3137_final_freeze.md`**（i3137 最终组合窗 fill_final 冻结） | 最终组合窗已填（§4/§5/§9）；审计已入（§7）；EBX8 对账已入（§4.1/§7） |
 | **E** | `screenshots/` | 方式 A 截图：i3137 最终组合窗 5 轮 `ul_final_20261230_200456.png` / `200507.png` / `200517.png` / `200700.png` / `200710.png`（90.53/95.28/94.35/94.72/95.28 S，主填 combo_2）+ 配对 `ul_report_i3119_combo_{1..5}.{json,md}` + meta；i3078 EBX8 窗 `ul_final_20261230_175436.png`（**91.20 S**，528,962 B，sha `e1a7e928…`）+ 配对 `ul_report_i3078_shot.{json,md}` + meta；`MANIFEST.md`/`SHA256SUMS`；`SCREENSHOTS_README.md` | 就绪（最终组合窗截图已入） |
 | **F** | `eval_scripts/` + `tools/` | 截图（`01_guest_capture_ul.ps1` 方式 A / `02_host_qmp_screendump.sh` 兜底）、取回 `03_pickup_and_manifest.sh`；xsave apply/verify/restore；EBX8 build/revert/open-window/verify/cpuid_probe；`eval_scripts/README.md`；本包工具 `tools/gen_manifest.py`、`tools/fill_final.py` | 就绪（脱敏，无口令/凭据） |
-| **G** | `SECURITY/` | `verify_no_secrets.py`（运行期读 certs_pass.txt、不回显）、`secret_scan_result.txt`（`files_scanned=75 hits=0`，i3137 fill_final 冻结复验；i3125 时为 52）、`README.md`（含 i3087 脱敏治理结论） | 就绪 |
+| **G** | `SECURITY/` | `verify_no_secrets.py`（运行期读 certs_pass.txt、不回显）、`secret_scan_result.txt`（`files_scanned=94 hits=0`，i3188 终值冻结包；i3177 终值预备 94、i3161 rebase 80、i3137 冻结复验 75、i3125 为 52）、`README.md`（含 i3087 脱敏治理结论） | 就绪 |
 
 ## 3. 关键 sha256 台账（完整见 `MANIFEST.md`）
 
@@ -47,6 +47,10 @@ python3 SECURITY/verify_no_secrets.py # 只读秘密扫描；预期 self_exclude
 | kvm-intel srcversion | `65844268154C8CDC0768CF5` | 见 `kvm/KVM_BUILD_RECORD.txt` |
 | 截图（i3078，91.20 S） | `e1a7e928` | 528,962 B，`screenshots/ul_final_20261230_175436.png` |
 | 截图（i3137 组合窗，主填 combo_2 95.28 S） | `f8c6bb18` | 65,141 B，`screenshots/ul_final_20261230_200507.png`（另 4 轮截图见 screenshots/MANIFEST.md） |
+| next rebuild 整合 patch `NEXT_REBUILD_02_combined_next_kvm_rebuild.diff` | `ebf9308a` | 132 行（candA + CAND-RULE） |
+| next rebuild 新 `kvm.ko` srcversion / sha256 / zst | `9687B612…` / `99300396…` / `02b6148e…` | 须与 kvm-intel **成对**替换；i3164 实测后已 reverse 回旧对 |
+| next rebuild 新 `kvm-intel.ko` srcversion / sha256 / zst | `00EC020E…` / `7a0df2fc…` / `e378665e…` | 详见 `kvm/NEXT_REBUILD_KVM_BUILD_RECORD.txt` |
+| 截图（i3164 next rebuild 窗 3 轮，95.65/94.73/95.28 S） | `05753d64` / `95a61d6c` / `a1ee4027` | `screenshots/ul_final_20261230_211141.png` / `211152.png` / `211202.png` |
 
 ## 4. 分数时间线（ul_detect v1.1.0-p8，full-72 主口径）
 
@@ -59,6 +63,7 @@ python3 SECURITY/verify_no_secrets.py # 只读秘密扫描；预期 self_exclude
 | EBX8（i3078，0cbd02ba） | 87.37 / 92.50 / 91.58 S；截图轮 91.20 S（4 轮 mean 90.66） | vmpcheck 36c 4/4 PASS |
 | 最终组合窗（A2 run.sh `9db22d7f` + EBX8 QEMU `0cbd02ba`，i3137） | 90.53 / 95.28 / 94.35 / 94.72 / 95.28（5 轮全 S；mean 94.032、median 94.72、best 95.28） | 主填 combo_2：`95.28 S（label=i3119_combo_2，ts=20261230_200507，截图 ul_final_20261230_200507.png，报告 ul_report_i3119_combo_2.json）`；见 §5 |
 | R3-only 降级（testsign off，备档） | 89.84 A（27P/1W/2E） | 分支已放弃（与 84.29 非同一次运行；见 §7 审计） |
+| **next rebuild（i3164，新 kvm pair `9687B612`/`00EC020E` + A2 `9db22d7f` + EBX8 `0cbd02ba`）** | 95.65 / 94.73 / 95.28（3 轮全 S；mean 95.22、median 95.28、min 94.73、max 95.65=顶棚） | 非 PASS 并集 6 ⊂ i3137 8 项；XSAVE 4 项 3/3 PASS；hpet 0/3 EXPOSED；窗后已 reverse 回旧对（见 §9） |
 
 ### 4.1 EBX8 对账与残余项（i3107 → i3125 落包，详见 `docs/ebx8_reconcile_i3107.md`）
 
@@ -162,3 +167,59 @@ al-khaser 234G/4B 无新增、vmpcheck 8c 2/2 + 36c EBX8 4/4 PASS）、GPU/CUDA�
   最终组合窗未含候选A；contention pinning（i3014，A2 组合 = +xsave + level=13 + pin，run.sh `9db22d7f`）
   已用于最终组合窗（未改 KVM 补丁）。KVM 补丁（`kvm/FINAL_*`）仍对应 kvm-intel sv `65844268154C8CDC0768CF5`。
 - 本包路径中的宿主机绝对路径（`/var/lib/rayai/data/tasks/11/...`）为原任务环境路径，移植时自行替换。
+
+## 8. next rebuild 增补（i3158 预置 + i3161 对账并入；NON-APPLIED 槽位）
+
+- 本节为 i3158 next-rebuild 预置条目，由 i3161 零窗口只读对账后并入 i3137 最终冻结包（合并基线 76 文件 /
+  `MANIFEST.sha256` `1a69c57e…`）：新增 5 个文件（`kvm/NEXT_REBUILD_*` ×3、
+  `docs/ADDENDUM_i3158_next_rebuild_preset.md`、`tools/fill_next_rebuild.py`）+ `docs/11_uldetect_hardening.md` §10。
+  原预置副本仍留在 `tasks/11/i3158/DELIVERY_FOR_GIT_next_rebuild/`。
+  - `kvm/NEXT_REBUILD_02_combined_next_kvm_rebuild.diff`（candA + CAND-RULE 单一整合 patch，
+    132 行，sha `ebf9308a…`；`patch -p1 --dry-run` rc=0）；
+  - `kvm/NEXT_REBUILD_KVM_PATCH_NOTES.md`（增量说明：基线四件 sha、apply/reverse、GATE2 引用）；
+  - `kvm/NEXT_REBUILD_KVM_BUILD_RECORD.txt`（i3152 新模块台账：kvm / kvm-intel 成对替换 + zst sha）；
+  - `docs/11_uldetect_hardening.md` §10（candA / CAND-RULE / xsave-EBX8-pin / GATE2 fix 章节，
+    8 个 NR 槽位留 `TBD-FINAL` 占位）；
+  - `docs/ADDENDUM_i3158_next_rebuild_preset.md`、`tools/fill_next_rebuild.py`。
+- **窗后一键 apply 序**（next rebuild 窗完成后）：
+  `tools/fill_next_rebuild.py --ledger <json> --apply`（先，消费 §10 的 8 个 NR 槽位）
+  → `tools/gen_manifest.py` → `sha256sum -c MANIFEST.sha256`
+  → `python3 SECURITY/verify_no_secrets.py`（hits=0）→ 更新冻结记录。
+  （最终组合窗占位已由 i3137 `fill_final.py` 填完；**不要**在 `fill_next_rebuild` 之前重跑
+  `fill_final.py`——它会把 §10 的 8 个 NR 占位也一并替换成最终组合窗分数文本。）
+- 完整台账/占位清单/校验输出见 `tasks/11/i3158/04_FREEZE_RECORD_DRAFT_i3158.txt` 与
+  `tasks/11/i3158/05_ONE_PAGER_HANDOFF_i3158.md`；rebase 对账见 `tasks/11/i3161/`。
+
+## 9. next rebuild 实测窗与终值冻结（i3164 → i3177 → i3181 短窗 → i3188）
+
+- **i3164 next rebuild 窗已跑并收窗**（21:06:08–21:23:59 CST）：新 kvm pair（kvm sv `9687B612A8DAC45AAF4083F` /
+  kvm-intel sv `00EC020E3AC3D0B497347B6`，zst `02b6148e…`/`e378665e…`；整合 patch `ebf9308a…`）
+  + A2 run.sh `9db22d7f` + private_ebx8 QEMU `0cbd02ba`；3 轮 full-72 **95.65 / 94.73 / 95.28** 全 S
+  （mean 95.22、median 95.28、min 94.73、max 95.65=顶棚）；窗后已 `reverse` 回旧对（95F9EB6F/6584426815）。
+- **i3181 短窗补齐（new kvm pair 复装 → 22:14:28 干净收窗）**：
+  - pafish64 **51 OK / 7 traced / 0 FAIL** @uptime 15min（第 7 条 traced=「Checking mouse speed」，
+    i3155 已知 RTT 鼠标 flake、可接受；**非 52/6 基线，记已知偏离**，0 FAIL）；
+  - al-khaser 全量 **270 行 / 234 GOOD / 4 BAD**（= 基线，无新增；110 s；BAD 4 项=基线；
+    「RDTSC Locky trick」「RDTSC which force a VM Exit (cpuid)」GOOD → 不复现 i3164 首跑 5 BAD，印证 i3171 负载敏感 flake）；
+  - vmpcheck_p1 **3/3 PASS**（EXIT=0；IsProtected=1 / IsVM=0 / IsDebugger=0）；
+  - guest 还原态：testsigning=Yes / nointegritychecks=Yes / hypervisorlaunchtype=Off；`UlDetectDrv.sys` 41968 B sha `74a49574…`；
+    `sc query UlDetectDrv`=1060；ROOT_RAYAI_COUNT=0；
+  - CPUID 探针：leaf 0xB sub1 EBX=0x24(36) / 0x80000008 ECX=0 / leaf 0xD EAX=3 EBX=0x240 ECX=0x240 / MAX_BASIC_LEAF=0xD /
+    leaf1 EBX=0x02080800 / WMI 18C36T=True；
+  - 收窗复核（22:14:40）：run.sh 回 `62a7c46f`、kvm pair 回 `95F9EB6F/6584426815`、zst `da50b22b…/f7ea9fac…`、
+    baseline `06851ee2…` `-c` 10/10 OK，窗口 CLOSED；见 `tasks/11/i3181/30_LEDGER_i3186_SHORTWIN_CLOSE.md`。
+- **终值冻结（i3188）**：本包为 i3177 终值预备副本填满 `[TBD-SHORTWIN]` 后的**终值交付包**（95 文件）；
+  **supersedes i3137 冻结**（原 76 文件 / MANIFEST `1a69c57e…` 备份于
+  `tasks/11/i3188/DELIVERY_FOR_GIT_superseded_i3137_frozen/`，记录 `00_SUPERSEDES_RECORD_i3137.md`）。
+- **残余项与已知 flake 口径**（详见 `docs/11_uldetect_hardening.md` §5.3）：顶棚 95.65 = 100 − 4.35 固定残余
+  （smp 1.85 + vanguard 1.14 + xcore 0.62 + ipi 0.37 + p7 0.37）；`microarch_tlb_rsb` 子判据 >1000 属
+  gate（diff≥120000）host 抢占残因 → **可接受 flake**（PASS 0.84 恒不扣分）；pafish 51/7 第 7 条 mouse speed 为已知 flake。
+- **复现口径（验收窗 → 当前 live）**：验收窗用 **new kvm pair**（kvm sv `9687B612A8DAC45AAF4083F` / kvm-intel sv
+  `00EC020E3AC3D0B497347B6`，zst `02b6148e…`/`e378665e…`，**必须成对**；整合 patch `ebf9308a…`）+ A2 run.sh `9db22d7f`
+  + private_ebx8 QEMU `0cbd02ba`；**当前 live 已 R6 收窗并 reverse 回旧对**（kvm sv `95F9EB6F1AC8658C1FB9B0D` /
+  kvm-intel sv `65844268154C8CDC0768CF5`，zst `da50b22b…`/`f7ea9fac…`）+ 官方 run.sh `62a7c46f` +
+  baseline `06851ee2…` 10/10 OK。复现序：apply 新 pair → apply A2 run.sh（62a7c46f→9db22d7f）→ export QEMU_BIN=private_ebx8
+  → 3 轮 full-72 → R6 收窗（`02_05` patched --module-state new）→ `01` reverse 回旧对 → baseline -c 10/10 → 终检。
+- **一键 apply 序已执行（i3188）**：`docs/SHORTWIN_TBD_CHECKLIST.md` 已全部填值 → `tools/gen_manifest.py` 重算 MANIFEST
+  → `LC_ALL=C sha256sum -c MANIFEST.sha256` 全 OK → `python3 SECURITY/verify_no_secrets.py` hits=0；
+  **未重跑 `tools/fill_final.py`**（本副本已无 `[TBD-FINAL]` 占位）；push 由操作者执行。

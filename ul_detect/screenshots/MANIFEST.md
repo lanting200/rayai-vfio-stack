@@ -1,9 +1,9 @@
 # screenshots MANIFEST (i3085 screenshot evidence)
 
-- generated_at: 2026-12-30T20:56:11
-- directory: `/var/lib/rayai/data/tasks/11/DELIVERY_FOR_GIT/screenshots`
-- report search dirs: `/var/lib/rayai/data/tasks/11/DELIVERY_FOR_GIT/screenshots`, `/var/lib/rayai/data/tasks/11/DELIVERY_FOR_GIT`, `/var/lib/rayai/data/tasks/11/DELIVERY_FOR_GIT/win`
-- counts: screenshots=6 paired_with_report=6 unpaired=0 reports_found=6
+- generated_at: 2026-12-30T21:38:41
+- directory: `screenshots`
+- report search dirs: `screenshots`, `screenshots`, `screenshots/win`
+- counts: screenshots=9 paired_with_report=9 unpaired=0 reports_found=9
 
 ## 1. 截图总表 (summary)
 
@@ -15,6 +15,9 @@
 | 4 | `ul_final_20261230_200517.png` | 66194 | 1280x800 | `b4f8c893e488d14ae112bdcd9a12d2af330c95d35f6686718332f8299e2c2150` | WayA_CopyFromScreen | `i3119_combo_3` | 94.35 | S | `ul_report_i3119_combo_3.json` | `ul_report_i3119_combo_3.md` |
 | 5 | `ul_final_20261230_200700.png` | 65223 | 1280x800 | `0d2ed393a106f8e6c37974e0833aa23b5516f5d5a9129088ba2fe7bca6c7cfae` | WayA_CopyFromScreen | `i3119_combo_4` | 94.72 | S | `ul_report_i3119_combo_4.json` | `ul_report_i3119_combo_4.md` |
 | 6 | `ul_final_20261230_200710.png` | 79998 | 1280x800 | `0781c305628602451e2f35ee9864629ab74bda4d3594332ccd820f51b097220b` | WayA_CopyFromScreen | `i3119_combo_5` | 95.28 | S | `ul_report_i3119_combo_5.json` | `ul_report_i3119_combo_5.md` |
+| 7 | `ul_final_20261230_211141.png` | 63069 | 1280x800 | `05753d64f4f722d1c6f6b0641824222b005e6e29373619df41468c9db0f35d90` | WayA_CopyFromScreen | `i3164_combo_1` | 95.65 | S | `ul_report_i3164_combo_1.json` | `ul_report_i3164_combo_1.md` |
+| 8 | `ul_final_20261230_211152.png` | 65116 | 1280x800 | `95a61d6cb6d1c45bc6ca7fb1bcf306f97cd88b8b1be9ceaa52a141508d001c9a` | WayA_CopyFromScreen | `i3164_combo_2` | 94.73 | S | `ul_report_i3164_combo_2.json` | `ul_report_i3164_combo_2.md` |
+| 9 | `ul_final_20261230_211202.png` | 65107 | 1280x800 | `a1ee4027ebd7742b04724d84d4089b8f89ff4ec8ef63194e0602d8d7be98cc68` | WayA_CopyFromScreen | `i3164_combo_3` | 95.28 | S | `ul_report_i3164_combo_3.json` | `ul_report_i3164_combo_3.md` |
 
 ## 2. 各截图明细（≥8 项扣分/差异 + 报告配对）
 
@@ -180,6 +183,84 @@
   |---|---|---|
   | `r0_hw_timers_pm_hpet` | ('EXPOSED', 0.0) | ('PASS', 0.93) |
   | `r3_multicore_cpuid_contention` | ('PASS', 0.92) | ('WARN', 0.55) |
+
+### 2.7 `ul_final_20261230_211141.png`
+
+- file: `ul_final_20261230_211141.png` bytes=63069 dim=1280x800 sha256=`05753d64f4f722d1c6f6b0641824222b005e6e29373619df41468c9db0f35d90`
+- capture: method=WayA_CopyFromScreen mode=Launch captured_at=2026-12-30T21:11:47.9653724+08:00 qemu_pid=- qemu_exe_sha256=-
+- round: label=`i3164_combo_1` report_timestamp=`2026-12-30T21:11:42` total=**95.65** grade=**S** findings=72 (PASS=67 WARN=3 EXPOSED=2)
+- paired json: `ul_report_i3164_combo_1.json` bytes=24845 sha256=`46a612366ad16c8188417750628e9a579e702c7d0d9221d84ed2cf58c386c320`
+- paired md:   `ul_report_i3164_combo_1.md` bytes=26595 sha256=`7ee69d589cf592ac6ea6320da2b442f975230554f7d6c5851f9494dd274ba675`
+- 扣分/最低分项 (8 项；全部非 PASS 优先，不足 8 项以最低分 PASS 补齐):
+
+  | id | severity | score / max | 扣分 | detail |
+  |---|---|---:|---:|---|
+  | `smp_dual_core_counter` | EXPOSED | 0.00 / 1.85 | -1.85 | cpuid_ticks=175562 nop_ticks=866 ratio=202.73 |
+  | `r3_vanguard_platform_audit` | WARN | 1.70 / 2.84 | -1.14 | ci=0x280203(testsign=1 hvci=0) wbcl=107422B mblogs=106 usbstor=0(ul=0) uefi_chk=1(cur=0x0004 usb=0 ul=0 desc=Windows Boot Manager) |
+  | `r0_xcore_tsc_skew` | EXPOSED | 0.00 / 0.62 | -0.62 | cpus=36 ipi_skew=5331526344 backward=37 hop_min=5030678578 hop_max=5031119146 |
+  | `r0_below4g_arena_and_pmu_p7` | WARN | 0.56 / 0.93 | -0.37 | b4g_ranges=7 a4g_ranges=1 mid_holes=0 tolud=0x7fddc000(align=0MB) pmu_p7(valid_vmc=0.000[1.00x] fmask=0.019[1.00x]) |
+  | `r0_ipi_and_nmi_audit` | WARN | 0.55 / 0.92 | -0.37 | ipi_rtt(min/p50/p95/max)=234226/261875/672969/1255602 nmi_reg=1 hal_send_nmi=1 nmi_obs=0 |
+  | `cpuid_40000001_anomaly` | PASS | 2.10 / 2.10 | +0.00 | hv_present=0 hv_vendor=none leaf_40000001_eax=0x00000003 |
+  | `cpuid_cet_stripped` | PASS | 2.10 / 2.10 | +0.00 | family=6 model=0x2c cet_ss=0 cet_ibt=0 cet_sss=0 xsave_cet_u=0 xsave_cet_s=0 waitpkg=0 |
+  | `cpuid_cold_leaf_sweep` | PASS | 0.62 / 0.62 | +0.00 | cold32_p50=500 warm0_p50=500 ratio=1.00x |
+
+- 与上一轮差异 (prev=`i3119_combo_5` total=95.28 grade=S → cur=`i3164_combo_1` total=95.65 grade=S): 1 项变化
+
+  | id | prev (sev, score) | cur (sev, score) |
+  |---|---|---|
+  | `r3_multicore_cpuid_contention` | ('WARN', 0.55) | ('PASS', 0.92) |
+
+### 2.8 `ul_final_20261230_211152.png`
+
+- file: `ul_final_20261230_211152.png` bytes=65116 dim=1280x800 sha256=`95a61d6cb6d1c45bc6ca7fb1bcf306f97cd88b8b1be9ceaa52a141508d001c9a`
+- capture: method=WayA_CopyFromScreen mode=Launch captured_at=2026-12-30T21:11:57.8887899+08:00 qemu_pid=- qemu_exe_sha256=-
+- round: label=`i3164_combo_2` report_timestamp=`2026-12-30T21:11:52` total=**94.73** grade=**S** findings=72 (PASS=66 WARN=3 EXPOSED=3)
+- paired json: `ul_report_i3164_combo_2.json` bytes=24859 sha256=`a4794c467dcb9a71f130763d0becaa54bde85bc604e6d73aec1dbb87d9362131`
+- paired md:   `ul_report_i3164_combo_2.md` bytes=26817 sha256=`17f50c703072f6561c029c9415de60a0401024d8b907543029f59e709946db9a`
+- 扣分/最低分项 (8 项；全部非 PASS 优先，不足 8 项以最低分 PASS 补齐):
+
+  | id | severity | score / max | 扣分 | detail |
+  |---|---|---:|---:|---|
+  | `smp_dual_core_counter` | EXPOSED | 0.00 / 1.85 | -1.85 | cpuid_ticks=161891 nop_ticks=130 ratio=1245.32 |
+  | `r3_vanguard_platform_audit` | WARN | 1.70 / 2.84 | -1.14 | ci=0x280203(testsign=1 hvci=0) wbcl=107422B mblogs=106 usbstor=0(ul=0) uefi_chk=1(cur=0x0004 usb=0 ul=0 desc=Windows Boot Manager) |
+  | `r3_multicore_cpuid_contention` | EXPOSED | 0.00 / 0.92 | -0.92 | threads=8 solo=2596 contend_p50=3117 contend_max=10868 max/solo=4.19x |
+  | `r0_xcore_tsc_skew` | EXPOSED | 0.00 / 0.62 | -0.62 | cpus=36 ipi_skew=5331520126 backward=37 hop_min=5030675517 hop_max=5030861306 |
+  | `r0_below4g_arena_and_pmu_p7` | WARN | 0.56 / 0.93 | -0.37 | b4g_ranges=7 a4g_ranges=1 mid_holes=0 tolud=0x7fddc000(align=0MB) pmu_p7(valid_vmc=0.000[1.00x] fmask=0.025[1.00x]) |
+  | `r0_ipi_and_nmi_audit` | WARN | 0.55 / 0.92 | -0.37 | ipi_rtt(min/p50/p95/max)=208818/265693/1295572/2402484 nmi_reg=1 hal_send_nmi=1 nmi_obs=0 |
+  | `cpuid_40000001_anomaly` | PASS | 2.10 / 2.10 | +0.00 | hv_present=0 hv_vendor=none leaf_40000001_eax=0x00000003 |
+  | `cpuid_cet_stripped` | PASS | 2.10 / 2.10 | +0.00 | family=6 model=0x2c cet_ss=0 cet_ibt=0 cet_sss=0 xsave_cet_u=0 xsave_cet_s=0 waitpkg=0 |
+
+- 与上一轮差异 (prev=`i3164_combo_1` total=95.65 grade=S → cur=`i3164_combo_2` total=94.73 grade=S): 1 项变化
+
+  | id | prev (sev, score) | cur (sev, score) |
+  |---|---|---|
+  | `r3_multicore_cpuid_contention` | ('PASS', 0.92) | ('EXPOSED', 0.0) |
+
+### 2.9 `ul_final_20261230_211202.png`
+
+- file: `ul_final_20261230_211202.png` bytes=65107 dim=1280x800 sha256=`a1ee4027ebd7742b04724d84d4089b8f89ff4ec8ef63194e0602d8d7be98cc68`
+- capture: method=WayA_CopyFromScreen mode=Launch captured_at=2026-12-30T21:12:07.7642718+08:00 qemu_pid=- qemu_exe_sha256=-
+- round: label=`i3164_combo_3` report_timestamp=`2026-12-30T21:12:02` total=**95.28** grade=**S** findings=72 (PASS=66 WARN=4 EXPOSED=2)
+- paired json: `ul_report_i3164_combo_3.json` bytes=24844 sha256=`691f245400176c200a3dc4dc40bb26283a707230a744638641bd2e8bb4173646`
+- paired md:   `ul_report_i3164_combo_3.md` bytes=26791 sha256=`3efeced1a85bf72e2e9d145a503e280d7f16a5708385d01d651b2267db6b63fc`
+- 扣分/最低分项 (8 项；全部非 PASS 优先，不足 8 项以最低分 PASS 补齐):
+
+  | id | severity | score / max | 扣分 | detail |
+  |---|---|---:|---:|---|
+  | `smp_dual_core_counter` | EXPOSED | 0.00 / 1.85 | -1.85 | cpuid_ticks=142547 nop_ticks=871 ratio=163.66 |
+  | `r3_vanguard_platform_audit` | WARN | 1.70 / 2.84 | -1.14 | ci=0x280203(testsign=1 hvci=0) wbcl=107422B mblogs=106 usbstor=0(ul=0) uefi_chk=1(cur=0x0004 usb=0 ul=0 desc=Windows Boot Manager) |
+  | `r0_xcore_tsc_skew` | EXPOSED | 0.00 / 0.62 | -0.62 | cpus=36 ipi_skew=5331539361 backward=37 hop_min=5030788274 hop_max=5030996173 |
+  | `r0_below4g_arena_and_pmu_p7` | WARN | 0.56 / 0.93 | -0.37 | b4g_ranges=7 a4g_ranges=1 mid_holes=0 tolud=0x7fddc000(align=0MB) pmu_p7(valid_vmc=0.000[1.00x] fmask=0.005[1.00x]) |
+  | `r0_ipi_and_nmi_audit` | WARN | 0.55 / 0.92 | -0.37 | ipi_rtt(min/p50/p95/max)=216317/264457/655473/1053130 nmi_reg=1 hal_send_nmi=1 nmi_obs=0 |
+  | `r3_multicore_cpuid_contention` | WARN | 0.55 / 0.92 | -0.37 | threads=8 solo=2621 contend_p50=2754 contend_max=6990 max/solo=2.67x |
+  | `cpuid_40000001_anomaly` | PASS | 2.10 / 2.10 | +0.00 | hv_present=0 hv_vendor=none leaf_40000001_eax=0x00000003 |
+  | `cpuid_cet_stripped` | PASS | 2.10 / 2.10 | +0.00 | family=6 model=0x2c cet_ss=0 cet_ibt=0 cet_sss=0 xsave_cet_u=0 xsave_cet_s=0 waitpkg=0 |
+
+- 与上一轮差异 (prev=`i3164_combo_2` total=94.73 grade=S → cur=`i3164_combo_3` total=95.28 grade=S): 1 项变化
+
+  | id | prev (sev, score) | cur (sev, score) |
+  |---|---|---|
+  | `r3_multicore_cpuid_contention` | ('EXPOSED', 0.0) | ('WARN', 0.55) |
 
 ## 3. 警告 / 未配对
 

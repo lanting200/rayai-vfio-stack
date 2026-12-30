@@ -32,17 +32,18 @@
 | 初始（A+ 基线） | **63.59 / 100（C）** | 23 EXPOSED / 5 WARN |
 | 第 1 轮 RDTSCP clamp（`nohv_clamp_tsc` 供 RDTSC/RDTSCP 共用） | 75.17（B） | rdtscp_cpuid_latency 4769→500、korkin 26250→500、active_vmi_canary、hv_ext latency 等转 PASS |
 | 第 2 轮 clamp 规则收敛（per-vCPU cpuid 计数 cap、RDTSCP 跨核 skip、rule3 仅 RDTSC、rule4 cap=200、Locky 参数） | 88.67 / 92.13 / 92.50（S） | ring-0 15 项泄漏回收 |
-| 第 3 轮 `+xsave` + CPUID `level=13`（XGETBV(2)/XSETBV 走 #GP） | 90.91 / **95.65** / 95.65 / 94.73 / 94.72（S） | XSAVE 4 目标项 5/5 PASS，无回归 |
-| 最终组合窗（A2 run.sh：xsave + pin + debug-threads=on；QEMU EBX=8；kvm-intel `65844268…`；36 vCPU/54G） | **90.53 / 95.28 / 94.35 / 94.72 / 95.28（全 S，均值 94.03，最高 95.28）** | 36 vCPU 下 `vmpcheck_p1` PASS（4/4）、nohv33 27P/1F(vmx_detected_2 允许)/2S、pafish/hvdet/al-khaser 符合 A+ 口径、GPU/CUDA/CPU-Z PASS |
+| 第 3 轮 `+xsave` + CPUID `level=13`（XGETBV(2)/XSETBV 走 #GP） | 90.91 / 95.65 / 95.65 / 94.73 / 94.72（S） | XSAVE 4 目标项 5/5 PASS，无回归 |
+| 最终组合窗 v1（A2 run.sh `9db22d7f` + EBX8 QEMU + kvm-intel `65844268…`，36 vCPU/54G） | 90.53 / 95.28 / 94.35 / 94.72 / 95.28（全 S，均值 94.03，最高 95.28） | 36 vCPU 下 `vmpcheck_p1` PASS；五工具/GPU/CPU-Z 符合 A+ 口径 |
+| **最终组合窗 v2（next rebuild：kvm pair `9687B612…`/`00EC020E…` + A2 + EBX8）** | **95.65 / 94.73 / 95.28（全 S，均值 95.22，中位 95.28，最高 95.65 = 理论顶棚）** | PMU 塌缩族与 hpet flake 消除；`vmpcheck×3` 3/3 PASS、al-khaser 234G/4B（同基线）、nohv33 27P/1F(vmx_detected_2 允许)/2S、hvdet 3/4、GPU/CUDA/CPU-Z PASS；pafish 51/7/0 @uptime15（第 7 条 mouse speed，非回归） |
 
-![ul_detect 95.28 S](ul_detect/screenshots/ul_final_20261230_200507.png)
+![ul_detect 95.65 S](ul_detect/screenshots/ul_final_20261230_211141.png)
 
 关键交付（详见 [ul_detect/README.md](ul_detect/README.md) 与 `ul_detect/MANIFEST.md`）：
-- **KVM**：`ul_detect/kvm/FINAL_kvm-7.0.0-48-nohv-dvfio_head.patch`（980 行；RDTSCP clamp / cpuid 计数 / rule3、rule4、Locky 参数；取代 `patches/kvm/` 的 872 行 v1）＋ `KVM_BUILD_RECORD.txt`
-- **QEMU**：`ul_detect/qemu/nohv_cpuid1_ebx_lp8.diff`（CPUID.1:EBX[23:16] 逻辑处理器数夹 8 → 36 vCPU 拓扑下 `vmpcheck_p1` 恢复 PASS，私有 QEMU sha `0cbd02ba…`）
+- **KVM**：`ul_detect/kvm/FINAL_kvm-7.0.0-48-nohv-dvfio_head.patch`（980 行；RDTSCP clamp / cpuid 计数 / rule3、rule4、Locky 参数）＋ `NEXT_REBUILD_02_combined_next_kvm_rebuild.diff`（132 行：candA + CAND-RULE；新 pair `9687B612…`/`00EC020E…`）
+- **QEMU**：`ul_detect/qemu/nohv_cpuid1_ebx_lp8.diff`（CPUID.1:EBX[23:16] 逻辑处理器数夹 8 → 36 vCPU 拓扑下 `vmpcheck_p1` 恢复 PASS；私有 QEMU sha `0cbd02ba…`）
 - **run.sh**：`ul_detect/configs/run.sh.candA2_combo_9db22d7f`（`+xsave` + `level=13` + `-name …,debug-threads=on` + vCPU0-7 pin）
-- **评测素材**：`ul_detect/docs/11_uldetect_hardening.md`（时间线/逐项诊断/候选证伪与采纳/回滚）、`ul_detect/docs/ul_detect_72_item_matrix.md`、`ul_detect/docs/xsave_reconcile_i3083.md`、`ul_detect/docs/ebx8_reconcile_i3107.md`
-- **截图与报告**：`ul_detect/screenshots/`（最终组合窗 5 轮方式 A 截图 + JSON/MD + MANIFEST/SHA256SUMS）＋ `ul_detect/eval_scripts/`（截图、xsave、EBX8 构建/验证脚本）
+- **评测素材**：`ul_detect/docs/11_uldetect_hardening.md`、`ul_detect_72_item_matrix.md`、`xsave_reconcile_i3083.md`、`ebx8_reconcile_i3107.md` 等
+- **截图与报告**：`ul_detect/screenshots/`（最终组合窗 v1 5 轮 + v2 3 轮 + i3078 EBX8 窗，共 9 张方式 A 截图 + JSON/MD/MANIFEST/SHA256SUMS）＋ `ul_detect/eval_scripts/`（截图/xsave/EBX8 构建与验证脚本）
 
 ## 目标硬件（参考机）
 

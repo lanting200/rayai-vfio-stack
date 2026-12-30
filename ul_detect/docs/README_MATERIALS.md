@@ -12,6 +12,7 @@
 | full-72 / xsave-off 复测（i3046） | 88.30 / 92.13 / 92.13 / 91.20 / 92.13 | 92.13 | 91.18 | — |
 | full-72 / EBX8 私有 QEMU（0cbd02ba，36c，无 xsave，i3078） | 87.37 / 92.50 / 91.58；截图轮 91.20（4 轮含 shot） | 92.50 | 90.48（含 shot 90.66） | vmpcheck 36c 4/4 PASS；非 PASS 并集 12 == off8；Fisher 全 p≥0.128（对账见 `docs/ebx8_reconcile_i3107.md`） |
 | **full-72 / 最终组合窗（A2 run.sh `9db22d7f`：+xsave/level=13/pin + EBX8 QEMU `0cbd02ba`，i3137）** | 90.53 / **95.28** / 94.35 / 94.72 / **95.28**（全 S） | **95.28** | **94.032**（median 94.72） | 主填 combo_2 = 95.28 S；5 轮方式 A 截图为证 |
+| **full-72 / next rebuild（新 kvm pair `9687B612`/`00EC020E` + 整合 patch `ebf9308a` + A2 `9db22d7f` + EBX8 `0cbd02ba`，i3164）** | **95.65** / 94.73 / **95.28**（3 轮全 S） | **95.65** | **95.22**（median 95.28、min 94.73、max 95.65=顶棚） | candA/CAND-RULE 收益兑现；非 PASS 并集 6 ⊂ i3137 8 项；XSAVE 4 项 3/3 PASS；hpet 0/3 EXPOSED；窗后已 reverse 回旧对 |
 | R3-only（testsign off 降级，备档） | 89.84 A（27P/1W/2E） | 89.84 | — | Ring-0 72 不可用；已放弃分支（与 84.29 非同一次运行） |
 | 基线（修前） | full-72 63.59 C；R3-only 64.89 C（22/3/5） | — | — | — |
 
@@ -25,6 +26,18 @@
 | `r0_ipi_and_nmi_audit` | WARN | 0.37 | — | IPI RTT 尾部 |
 | `r0_below4g_arena_and_pmu_p7` | WARN（稳态） | 0.37 | — | PMU cp0 崩塌族；候选A 已否（fact 3112，不采用） |
 | flaky（偶发）：p8 / pmu_root_freeze / contention / hpet | — | 0.56–3.26 / 0.92 / 0.93 | — | 见 `11_uldetect_hardening.md` §3–4；EBX8 四轮对账（失分构成 / 容差 / 回滚序）见 `docs/ebx8_reconcile_i3107.md` |
+
+> **next rebuild（i3164，新 kvm pair）**：3 轮 95.65 / 94.73 / 95.28（全 S）；顶棚 95.65 = 100 − 4.35 同一固定残余
+> （smp 1.85 + vanguard 1.14 + xcore 0.62 + ipi 0.37 + p7 0.37）；r2 −0.92（contention EXPOSED 4.19x）、
+> r3 −0.37（contention WARN 2.67x）记既有 flake 谱系（i3014）；candA 首跑 PMU 塌缩 0/3、hpet 0/3 EXPOSED。
+>
+> **残余项 flake 口径（i3176/i3181 → i3188 定稿，详见 `docs/11_uldetect_hardening.md` §5.3）**：
+> - `microarch_tlb_rsb` 子判据 >1000（i3164 r2 tlb_hit 7312.56 + rsb_post 23094.58、r3 tlb_hit 7684.59；i3137 r4 rsb_post 15389.74）=
+>   gate（diff≥120000）host 抢占残因（非 new pair clamp 分支、非统计口径 bug）；severity 恒 PASS 0.84 不扣分 → **可接受 flake**；
+>   Fisher p=0.446（i3137 1/5 vs i3164 2/3）。
+> - pafish 51 OK / 7 traced / 0 FAIL（i3181 短窗 @uptime 15min，22:07:11）：第 7 条 traced=「Checking mouse speed」为 i3155 已知
+>   RTT 鼠标 flake、可接受；与 52/6/0 基线差 1 条 traced → **已知偏离（0 FAIL），非回归**。
+> - contention 3 轮 1P/1W/1E 记既有 flake 谱系（i3014）；al-khaser 270 行 / 234 GOOD / 4 BAD 基线；vmpcheck_p1 3/3 PASS。
 
 **EBX8 相关残余与容差（i3107 对账，14 轮/17 轮统计）**
 
@@ -53,6 +66,10 @@
 | run.sh 8c 验收档 | `05912e22c8139fd738db2abab6320b11d7686cc91cdd48b10289df8fe1f293d2` |
 | modprobe 参数 | `nohv_locky_B=3000 SLOPE=200 MIN=2300 FLOOR=5000`；nohv_tf_dbfix=1 |
 | 截图（i3078 EBX8 轮 91.20 S） | `e1a7e928855936107536424d8492b312a361a185d8848a67da068b9e8a2cf1fa`（528,962 B） |
+| next rebuild 整合 patch（candA + CAND-RULE，132 行） | `ebf9308a4fd1152530b3ef0a1ec0a6b519556a9c7959f1575f59d9ebc080fa35` |
+| next rebuild 新 `kvm.ko` / `.zst` | `993003969dd40dfe5599ad30b1235e51d55f8bbd93c22a73780574e7455ed948` / `02b6148e6581d61abc2d128b71676294991e374e19ed30a125e36ad40334fb8f`；sv `9687B612A8DAC45AAF4083F` |
+| next rebuild 新 `kvm-intel.ko` / `.zst` | `7a0df2fc02089994eb041f5c7aaacc326e0c607728474692a4cc7ccd4909ed99` / `e378665ec2ab58fb86dbc00988c9a7f01bf9576cc07b86a11d0c9bbd2cbcc206`；sv `00EC020E3AC3D0B497347B6`（须成对） |
+| 截图（i3164 next rebuild 窗 3 轮） | `05753d64f4f722d1c6f6b0641824222b005e6e29373619df41468c9db0f35d90`（95.65 S）/ `95a61d6cb6d1c45bc6ca7fb1bcf306f97cd88b8b1be9ceaa52a141508d001c9a`（94.73 S）/ `a1ee4027ebd7742b04724d84d4089b8f89ff4ec8ef63194e0602d8d7be98cc68`（95.28 S） |
 
 ## 4. 截图路径列表（本机）
 
@@ -62,6 +79,7 @@
 - 交付包副本：`../screenshots/`
 - EBX8 四轮逐项对账（87.37/92.50/91.58/91.20；含 shot 轮）：`docs/ebx8_reconcile_i3107.md`
 - 最终组合窗截图（i3137，5 轮，方式 A）：`/var/lib/rayai/data/tasks/11/i3137/screenshots/ul_final_20261230_200456.png`（90.53 S）、`...200507.png`（95.28 S，主填）、`...200517.png`（94.35 S）、`...200700.png`（94.72 S）、`...200710.png`（95.28 S）；交付包副本 `../screenshots/`（含配对 `ul_report_i3119_combo_{1..5}.{json,md}` 与 meta）
+- next rebuild 窗截图（i3164，3 轮，方式 A）：`/var/lib/rayai/data/tasks/11/i3164/screenshots/ul_final_20261230_211141.png`（95.65 S）、`...211152.png`（94.73 S）、`...211202.png`（95.28 S）；交付包副本 `../screenshots/`（含配对 `ul_report_i3164_combo_{1..3}.{json,md}` 与 meta，见 `screenshots/MANIFEST.md`）
 
 ## 5. 关键结论一句话（可直接用于 README）
 
@@ -78,6 +96,13 @@
 - **最终组合窗（i3137）**：A2 run.sh（`9db22d7f`：+xsave + level=13 + pin）+ EBX8 QEMU `0cbd02ba`，
   full-72 5 轮 **90.53 / 95.28 / 94.35 / 94.72 / 95.28**（全 S；mean 94.032 / median 94.72 / best 95.28）；
   候选A 已否（fact 3112，组合窗未含）；5 轮方式 A 截图已入 `screenshots/`。
+- **next rebuild（i3164，新 kvm pair `9687B612`/`00EC020E`，整合 patch `ebf9308a`）**：3 轮
+  **95.65 / 94.73 / 95.28**（全 S；mean 95.22 / median 95.28 / min 94.73 / max 95.65=顶棚）；
+  candA（首跑 PMU 塌缩 0/3）+ CAND-RULE（hpet 0/3 EXPOSED）收益兑现；非 PASS 并集 6 ⊂ i3137 8 项；
+  窗后已 reverse 回旧对；3 轮方式 A 截图入 `screenshots/`；i3181 短窗已补齐（i3188 落值；见 `docs/SHORTWIN_TBD_CHECKLIST.md`）：
+  pafish 51/7/0（第 7 条=已知 mouse-speed flake）、al-khaser 270/234/4、vmpcheck×3 3/3 PASS、
+  guest 还原态 testsigning=Yes/nointegritychecks=Yes/hvlaunch=Off/驱动 74a49574/ROOT_RAYAI=0、CPUID 探针 0xB sub1 EBX=0x24。
+  验收窗用 new kvm pair；当前 live 已 R6 reverse 回旧对 95F9EB6F/6584426815 + 官方 run.sh `62a7c46f`。
 
 ## 6. 审计口径注记（i3116 审计 → i3117 落包）
 
@@ -92,6 +117,12 @@
 - 2026-12-30 20:5x CST（i3137）：最终组合窗 fill_final 冻结（主填 combo_2 95.28 S，5 轮 90.53/95.28/94.35/94.72/95.28，
   mean 94.032 / median 94.72 / best 95.28）；候选A 已否（fact 3112，组合窗未含），正文措辞改为
   “A2 run.sh（+xsave + level=13 + pin）+ EBX8 QEMU”；详见 `ADDENDUM_i3137_final_freeze.md`。
+- 2026-12-30 21:3x CST（i3177）：并入 i3164 next rebuild 实测窗（3 轮 95.65/94.73/95.28，新 kvm pair）结果与 12 件截图；
+  §10.6 的 8 个 NR 槽位由 `tools/fill_next_rebuild.py` 填入；短窗待填原留 `[TBD-SHORTWIN]`（`SHORTWIN_TBD_CHECKLIST.md`）；
+  详见 `ADDENDUM_i3164_next_rebuild_window.md`。
+- 2026-12-30 22:2x CST（i3188）：i3181 短窗补齐 `[TBD-SHORTWIN]` 全部 6 项并落值（pafish 51/7/0、al-khaser 270/234/4、
+  vmpcheck×3 3/3、guest 还原态、CPUID 探针 0xB sub1 EBX=0x24/0x80000008 ECX=0、contention 未做）；残余/flake 口径入
+  `11_uldetect_hardening.md` §5.3；终值包 95 文件 apply 到 `tasks/11/DELIVERY_FOR_GIT`（supersedes i3137 冻结，备份留 i3188）。
 
 ## 7. EBX8 四轮对账摘要（i3107 → i3125 落包，详见 `docs/ebx8_reconcile_i3107.md`）
 
