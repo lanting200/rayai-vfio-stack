@@ -10,6 +10,7 @@
 | 去虚拟化 A 档（Westmere-v2 L5630 身份） | **EVAL_OVERALL=PASS**：103 PASS / 0 WARN / 0 FAIL / 0 TBD |
 | 嵌套虚拟化 B 档（Broadwell-v2 i7-5775C +vmx） | **窗口 PASS**：75 PASS / 0 FAIL / 0 WARN / 0 TBD（+13 RECORD），`VMX_IDENTITY` 28/0、WSL2 5/0、Hyper-V 7/0 |
 | CPU 性能（539） | met（A 档 CB-4 + 等价比值口径） |
+| A+ 档（去虚拟化 + VT 可见） | `Westmere-v2 +vmx`（Hyper-V 关）：vmpcheck/pafish/hvdet 同 A 档 PASS；nohv33 仅 `vmx_detected_2` FAIL（VT-x 可见，真机开 VT 同样触发，见 docs/10） |
 
 去虚拟化 A 档实测明细（evaluator `47e5bf27…`，证据 `window23`）：
 - `nohv33` 28 PASS / 0 FAIL / 2 SKIP；`tail_g_t3=204`（阈值 1..500）
@@ -39,10 +40,11 @@
 
 ```
 README.md                        本文件
-docs/                            安装、构建、复现、验收文档（01–09）
+docs/                            安装、构建、复现、验收文档（01–10）
 patches/kvm/                     linux-7.0.0-48-nohv-dvfio.patch（872 行，8 文件）+ 构建适配
 patches/qemu/10.2.1/             P0–P5 补丁 + optional P6/P7 + verify/ 构建清单
 configs/                         run_a_westmere_type7.sh (0ccc68fe) / run_b_nested.sh (e8eb5cf5)
+                                 run_aplus_westmere_vmx.sh (b954ca1d, +vmx + 联网修复)
                                  modprobe.d/99-kvm-nohv-locky.conf / kernel-7.0.0-48.config
 assets/smbios/                   26 个 SMBIOS blob + 4 个 type7 cache blob（Westmere L5630 真值）
 eval/w1_a/                       A 档 evaluator (47e5bf27) + 采集脚本 + 五个工具 wrapper ps1
@@ -62,6 +64,7 @@ scripts/                         构建、安装、回滚、vfio 绑定、看门
 
 ## 重要说明
 
+- 原 `run.sh` 的 `-netdev user,…,restrict=on` 会阻断客机外网；A+ 配置已改为 `ipv6=off`（详见 docs/10）。
 - 所有 VNC(5901)/RDP(33389)/WinRM(45987) 端口只监听 `127.0.0.1`（QEMU `hostfwd` 仅绑定本地），需经 SSH 隧道访问；**不要**把客机网络暴露到公网。
 - `guest/answer/autounattend.xml` 里的 `rayai` / `Rayai2026` 是实验默认口令，仅用于离线复现环境，请自行修改。
 - 五个第三方检测工具（nohv33、pafish64、hvdet64、al-khaser、vmpcheck_p1）及其余工具（CPU-Z、Coreinfo）不在仓库中，需按 `docs/08_verify_and_evidence.md` 的清单放置到客机 `C:\Users\rayai\hv\`（文件名见 `eval/w1_a/collect/tools/*.ps1`）。

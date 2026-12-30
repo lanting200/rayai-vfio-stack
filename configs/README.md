@@ -4,6 +4,7 @@
 |---|---|
 | `run_a_westmere_type7.sh` | A 档（去虚拟化，1408）run.sh 原样，sha256 `0ccc68fe894de6fec00958a1ee32cc469f496c72ae49bbc689a129fbdcd7f32b`，153 行 |
 | `run_b_nested.sh` | B 档（嵌套虚拟化，1409）run.sh 原样，sha256 `e8eb5cf5bf7f673c2fc6b9baad89ed107c87db5a27a59b7a9e8ff5e641c88ca4`，168 行（B 档 frozen leave-installed 版本） |
+| `run_aplus_westmere_vmx.sh` | A+ 档（去虚拟化 + VT 可见）：A 档基础上 `-vmx`→`+vmx`，且 `restrict=on`→`ipv6=off`（修外网），sha256 `b954ca1dd29fc735644d79a0ec0a6b8f1fd7e71bd2e0f8414f9ca852c9b72dea`（详见 docs/10） |
 | `modprobe.d/99-kvm-nohv-locky.conf` | `options kvm_intel nohv_locky_B=3000 nohv_locky_SLOPE=200 nohv_locky_MIN=2300 nohv_locky_FLOOR=5000` |
 | `kernel-7.0.0-48.config` | 构建 KVM 模块用的内核 .config（参考机 `/boot/config-7.0.0-48-generic` 等价） |
 
