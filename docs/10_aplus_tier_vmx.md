@@ -88,5 +88,6 @@ detected = (ret==0 || ret==1 || exception);
 - 该档下 CPUID 仍为 A+：`leaf1 EAX=000206c2 ECX=03ba2223`（VMX=1 hypervisor=0）、
   `VirtualizationFirmwareEnabled=True`/`VMMonitorModeExtensions=True`。
 - 网络保持修复：ping 223.5.5.5 11ms、HTTPS baidu 200。
+- 已按需求移除 `-vnc 127.0.0.1:1`（run.sh sha256 `62a7c46f…`，下次启动生效；不再起 QEMU VNC 服务）。
 - 调参建议：若还嫌卡可升到 `-smp 38,...,cores=19,threads=2`（留 2 线程给宿主机）或
   提高到 `-m 56G`；宿主机 Linux 当前负载很低，4 线程 / 7 GiB 足够维持 SSH、ARX、frpc 等服务。

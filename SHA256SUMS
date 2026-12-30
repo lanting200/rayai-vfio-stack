@@ -31,7 +31,7 @@ d41cd0e9445cd16f79b0d137487efdd7846a49c85ff8150f4bb22552e1fb51ab  ./assets/smbio
 adb6ed0b89bbd2007f46dc6a39ed67df1bd390f267030e74e52cfa9ef233e6b5  ./assets/smbios/smbios_type7/008_type07_l1i_cache.bin
 810b851a9e8e818913e71a57834132758f228d3f1006b125aa02cba71fd3b69b  ./assets/smbios/smbios_type7/009_type07_l2_cache.bin
 9dc9f879cd6277779af9582b9a3327d4f7088861a53ef37828ee50436e7e34a9  ./assets/smbios/smbios_type7/010_type07_l3_cache.bin
-8edfb87a2f5b79ba0f25be2d0a4c2b32d69c29d398fbf91129f21b9147db0aea  ./configs/README.md
+2555be24a4e7b285d3469a6dddc80a820e61d2dbfeb692ca9eec5bcf2b9422db  ./configs/README.md
 db5bd59c868c2d273b7d9de1ac9103bdf64ade11474cfddcf5529aeb8023dee7  ./configs/kernel-7.0.0-48.config
 d3f833bd4c5ee698e387ded6a44c970e600af0662aa577ae1b4efb1aa73f5bff  ./configs/modprobe.d/99-kvm-nohv-locky.conf
 0ccc68fe894de6fec00958a1ee32cc469f496c72ae49bbc689a129fbdcd7f32b  ./configs/run_a_westmere_type7.sh
@@ -47,7 +47,7 @@ e8eb5cf5bf7f673c2fc6b9baad89ed107c87db5a27a59b7a9e8ff5e641c88ca4  ./configs/run_
 19cd47ca47a142f80b9bafd22900d851390498233a8e00d988d0229f3ed346c1  ./docs/07_build_and_install.md
 a9153c7ad015878a2db6a6054661320611a1fabbe7029bf89d36b956c566680d  ./docs/08_verify_and_evidence.md
 9af8e3d5d626bad5c5c53a25cb990eca7ab85fe212f37f572453ec0337cd7fc6  ./docs/09_reproduce_step_by_step.md
-8b8342ea8342b8aba6d2a2c7da633d0bc160be7b85ba5b8a64867dbc468b15ff  ./docs/10_aplus_tier_vmx.md
+d42792f0a708c6b66767b578c6aebc28a911b58c06ff325fe6cc2037d0fc97d2  ./docs/10_aplus_tier_vmx.md
 0a1583b82ed4638f33f144e8b5cf51874fca0e66926656491702483d94943eae  ./eval/w1_a/chain/kit/KIT_MANIFEST.tsv
 2693c5051e1e3e460dde366d3a6cd5695f16520d5e8faf4d697306d6d51a23bb  ./eval/w1_a/chain/kit/apply_stage_i2469.sh
 adaeec225129993f14cfc02b838df9a1f815b9e2c3f44a094b3fb8e50d9a66b3  ./eval/w1_a/chain/kit/collect_stateA_541n_r4_i2469.sh
