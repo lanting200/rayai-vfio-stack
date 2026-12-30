@@ -1,0 +1,11 @@
+--- a/03_open_window_ebx8_root.sh
++++ b/03_open_window_ebx8_root.sh
+@@ -90,7 +90,7 @@
+ export QEMU_BIN_SHA256="$NEW_SHA"
+ log "export QEMU_BIN=$QEMU_BIN"
+ log "export QEMU_BIN_SHA256=$QEMU_BIN_SHA256"
+-ENV_HITS="$(env | grep -c '^QEMU_BIN=')"
++ENV_HITS="$(env | grep -c '^QEMU_BIN')"
+ log "env QEMU_BIN* lines=$ENV_HITS (expect 2)"
+ [ "$ENV_HITS" -ge 2 ] || die "QEMU_BIN/QEMU_BIN_SHA256 not exported in this shell"
+ 

@@ -1,0 +1,20 @@
+--- /root/vfio541-work-1815/run.sh.bak_xsave_i3024_20261230_170130	2026-12-30 12:05:57.864170304 +0800
++++ /root/vfio541-work-1815/run.sh	2026-12-30 17:01:30.296169800 +0800
+@@ -57,7 +57,7 @@
+ CPU_MODEL_ID="Intel(R) Xeon(R) CPU           L5630  @ 2.13GHz"
+ SMBIOS_BLOB_DIR="$W/smbios_blobs"   # i1815 W1r2 A档: 26 blobs = 7 base + i1517 13 type8 (C2) + i1765 6 type18/20/26/27/28 (A1); 041/042 = i1786 Option A fixed (meih 0x1200)
+ SMBIOS_TYPE7_DIR="$W/smbios_type7"   # i2109: SMBIOS type7 cache blobs (Westmere-EP L5630: L1D 32K 8-way / L1I 32K 4-way / L2 256K 8-way / L3 12M 16-way); QEMU 10.2.1 has no type7 CLI/default builder
+-CPU_FEATURES="+rdtscp,+pdpe1gb,+pcid,+ss,+pbe,+tm,+ds,+acpi,-dtes64,-monitor,-ds-cpl,-smx,-est,-tm2,-xtpr,-pdcm,-dca,+vmx,-avx,-avx2,-fma,-f16c,-bmi1,-bmi2,-xsave,-fsgsbase,-smap,-smep,+x2apic,-invpcid,-rdseed,-adx,-rtm,-hle,-movbe,-rdrand,+tsc-deadline,+tsc-adjust,+spec-ctrl,+stibp,+ssbd,pmu=on"
++CPU_FEATURES="+rdtscp,+pdpe1gb,+pcid,+ss,+pbe,+tm,+ds,+acpi,-dtes64,-monitor,-ds-cpl,-smx,-est,-tm2,-xtpr,-pdcm,-dca,+vmx,-avx,-avx2,-fma,-f16c,-bmi1,-bmi2,+xsave,-fsgsbase,-smap,-smep,+x2apic,-invpcid,-rdseed,-adx,-rtm,-hle,-movbe,-rdrand,+tsc-deadline,+tsc-adjust,+spec-ctrl,+stibp,+ssbd,pmu=on"
+ MACHINE="pc-q35-10.2,accel=kvm,smm=on,vmport=off,x-oem-id=ALASKA,x-oem-table-id=A M I   "
+ # ------------------------------------------------------------
+ # i1815 W1 二期 A 档交接: 私有 QEMU 10.2.1 二进制（i1814 构建, 不 install / 不改 /usr/bin/qemu）
+@@ -129,7 +129,7 @@
+   -smbios "file=$SMBIOS_TYPE7_DIR/010_type07_l3_cache.bin"
+ )
+ args=(
+-  -name win11-vfio541 -machine "$MACHINE" -cpu "$CPU_MODEL,kvm=off,-hypervisor,model-id=Intel(R) Xeon(R) CPU           L5630  @ 2.13GHz,model=44,stepping=2,$CPU_FEATURES"
++  -name win11-vfio541 -machine "$MACHINE" -cpu "$CPU_MODEL,kvm=off,-hypervisor,model-id=Intel(R) Xeon(R) CPU           L5630  @ 2.13GHz,model=44,stepping=2,$CPU_FEATURES,level=13"
+   -smp 36,sockets=1,cores=18,threads=2 -m 54G -nodefaults
+   -drive if=pflash,unit=0,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+   -drive if=pflash,unit=1,format=raw,file="$W/vars.fd"

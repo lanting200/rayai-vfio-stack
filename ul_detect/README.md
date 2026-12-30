@@ -1,0 +1,164 @@
+# DELIVERY_FOR_GIT · 任务 11 交付素材包（UnderLens ul_detect 去虚拟化加固）
+
+本目录是供操作者 push 到 GitHub `lanting200/rayai-vfio-stack` 的**交付素材整包**
+（任务 11，2026-12-30；i3100 建骨架 → i3109 收尾补齐 → i3137 最终组合窗 → fill_final 冻结）。**push 由操作者执行**；本包只备素材。
+
+> **红线**：`certs/` 目录不拷入本包；pfx / 私钥 / 口令 / 脱敏清单一律不入 git；
+> 包内仅以 sha256 指代证书/口令（无明文）。详见 `SECURITY/README.md`。
+> 本包所有脚本均为 **NON-APPLIED**（可移植参考，不含宿主私有凭据与真实口令）。
+
+## 1. 快速自验
+
+```bash
+cd DELIVERY_FOR_GIT
+sha256sum -c MANIFEST.sha256          # LC_ALL=C 相对路径，逐文件校验（含 MANIFEST.md）
+python3 SECURITY/verify_no_secrets.py # 只读秘密扫描；预期 self_excluded=1 files_scanned=75 hits=0 rc=0
+```
+
+- `MANIFEST.sha256`：整包逐文件 sha256 清单（排除 `certs/`；覆盖除自身外全部文件）。
+- `MANIFEST.md`：逐文件台账（文件名 / 字节 / sha256 / 用途 / 来源）+ **A–G 分类台账**。
+- 台账由 `tools/gen_manifest.py` 生成；最终组合窗补齐由 `tools/fill_final.py` 自动完成（见 §5）。
+
+## 2. 交付素材清单（A–G）
+
+| 类 | 目录 | 内容 | 状态 |
+|---|---|---|---|
+| **A** | `kvm/` | **KVM 补丁最终版**（相对 pristine linux-7.0.0 单一 patch `FINAL_…head.patch`，980 行 sha `e5d828d2…`；增量 patch `INC_…`，298 行 sha `6a371e8f…`；基线参考 `base_…`；组件 diff；`KVM_PATCH_NOTES.md`；`KVM_BUILD_RECORD.txt`：kvm-intel sv `65844268154C8CDC0768CF5`、kvm/kvm-intel ko sha） | 就绪（`patch -p1 --dry-run` rc=0） |
+| **B** | `qemu/` | **QEMU 补丁** `nohv_cpuid1_ebx_lp8.diff`（19 行 sha `5813b025…`，CPUID.1:EBX[23:16]→8）+ **BUILD_RECORD**（私有 QEMU sha `0cbd02ba…` / 85,055,808 B；锚点 `1007a416…` 未动）+ `QEMU_PATCH_NOTES.md` + `ENV_HITS_FIX.patch` | 就绪 |
+| **C** | `configs/` | 官方 run.sh `62a7c46f` / xsave 候选 `88a8ab92`（+xsave & level=13）/ **最终组合 A2 run.sh `9db22d7f`（+xsave + level=13 + pin）** / 8c 验收档 `05912e22`；xsave diff；A2 diff；i3014 pin 候选 diff+helper；`99-kvm-nohv-locky.conf`（`B=3000 SLOPE=200 MIN=2300 FLOOR=5000`）；`CONFIGS.md`（含 A+ 8c/36c 两档说明） | 就绪 |
+| **D** | `docs/` | `11_uldetect_hardening.md`（主文档草稿：63.59→95.65 时间线、逐项诊断、候选采纳/证伪、验收口径、回滚）；`ul_detect_72_item_matrix.md`；`xsave_reconcile_i3083.md`；**`ebx8_reconcile_i3107.md`**（EBX8 四轮逐项对账：失分构成/Fisher/容差/F1 B1–B7 判据与回滚序）；`README_MATERIALS.md`（GitHub README 素材）；`ADDENDUM_i3117_name_sha_audit.md` + `name_sha_ledger_i3116.tsv`（i3116 名实一致/数字可追溯审计落包）；**`ADDENDUM_i31xx_ebx8_reconcile.md`**（i3125 EBX8 对账落包，supersedes i3117 冻结记录）；**`ADDENDUM_i3137_final_freeze.md`**（i3137 最终组合窗 fill_final 冻结） | 最终组合窗已填（§4/§5/§9）；审计已入（§7）；EBX8 对账已入（§4.1/§7） |
+| **E** | `screenshots/` | 方式 A 截图：i3137 最终组合窗 5 轮 `ul_final_20261230_200456.png` / `200507.png` / `200517.png` / `200700.png` / `200710.png`（90.53/95.28/94.35/94.72/95.28 S，主填 combo_2）+ 配对 `ul_report_i3119_combo_{1..5}.{json,md}` + meta；i3078 EBX8 窗 `ul_final_20261230_175436.png`（**91.20 S**，528,962 B，sha `e1a7e928…`）+ 配对 `ul_report_i3078_shot.{json,md}` + meta；`MANIFEST.md`/`SHA256SUMS`；`SCREENSHOTS_README.md` | 就绪（最终组合窗截图已入） |
+| **F** | `eval_scripts/` + `tools/` | 截图（`01_guest_capture_ul.ps1` 方式 A / `02_host_qmp_screendump.sh` 兜底）、取回 `03_pickup_and_manifest.sh`；xsave apply/verify/restore；EBX8 build/revert/open-window/verify/cpuid_probe；`eval_scripts/README.md`；本包工具 `tools/gen_manifest.py`、`tools/fill_final.py` | 就绪（脱敏，无口令/凭据） |
+| **G** | `SECURITY/` | `verify_no_secrets.py`（运行期读 certs_pass.txt、不回显）、`secret_scan_result.txt`（`files_scanned=75 hits=0`，i3137 fill_final 冻结复验；i3125 时为 52）、`README.md`（含 i3087 脱敏治理结论） | 就绪 |
+
+## 3. 关键 sha256 台账（完整见 `MANIFEST.md`）
+
+| 项 | sha256（前缀） | 备注 |
+|---|---|---|
+| KVM 主补丁 `FINAL_kvm-7.0.0-48-nohv-dvfio_head.patch` | `e5d828d2` | 980 行 / 35,378 B，相对 pristine 单一 patch |
+| KVM 增量补丁 `INC_from_nohv-dvfio_to_head.patch` | `6a371e8f` | 298 行 / 11,619 B，相对 `base_…` 基线 |
+| KVM 基线补丁 `base_kvm-7.0.0-48-nohv-dvfio.patch` | `c4d889c9` | 872 行，参考副本 |
+| QEMU 补丁 `nohv_cpuid1_ebx_lp8.diff` | `5813b025` | 19 行 / 909 B |
+| 私有 QEMU（EBX8） | `0cbd02ba` | 85,055,808 B；锚点 `1007a416` 未动 |
+| run.sh 官方（36c 日用/复现） | `62a7c46f` | `configs/run.sh.orig_62a7c46f` |
+| run.sh xsave 候选 | `88a8ab92` | `configs/run.sh.xsave_candidate_88a8ab92` |
+| run.sh 最终组合 A2（+xsave + level=13 + pin） | `9db22d7f` | `configs/run.sh.candA2_combo_9db22d7f` |
+| run.sh 8c 验收档 | `05912e22` | `configs/run.sh.8c_acceptance_05912e22` |
+| kvm-intel srcversion | `65844268154C8CDC0768CF5` | 见 `kvm/KVM_BUILD_RECORD.txt` |
+| 截图（i3078，91.20 S） | `e1a7e928` | 528,962 B，`screenshots/ul_final_20261230_175436.png` |
+| 截图（i3137 组合窗，主填 combo_2 95.28 S） | `f8c6bb18` | 65,141 B，`screenshots/ul_final_20261230_200507.png`（另 4 轮截图见 screenshots/MANIFEST.md） |
+
+## 4. 分数时间线（ul_detect v1.1.0-p8，full-72 主口径）
+
+| 阶段 | 轮次总分 / 评级 | 备注 |
+|---|---|---|
+| 基线 | 63.59 C（44P/5W/23E） | R3-only 64.89 C |
+| RDTSCP clamp（i2957） | 75.17 B | |
+| clampfix（i2964→i2977） | 88.67 / 92.13 / 92.50 S | R3-only 84.29 A（25P/2W/3E，含 contention 2.31） |
+| xsave（i3067，88a8ab92） | 90.91 / 95.65 / 95.65 / 94.73 / 94.72 S（mean 94.33） | 顶棚 95.65，净 +3.15 |
+| EBX8（i3078，0cbd02ba） | 87.37 / 92.50 / 91.58 S；截图轮 91.20 S（4 轮 mean 90.66） | vmpcheck 36c 4/4 PASS |
+| 最终组合窗（A2 run.sh `9db22d7f` + EBX8 QEMU `0cbd02ba`，i3137） | 90.53 / 95.28 / 94.35 / 94.72 / 95.28（5 轮全 S；mean 94.032、median 94.72、best 95.28） | 主填 combo_2：`95.28 S（label=i3119_combo_2，ts=20261230_200507，截图 ul_final_20261230_200507.png，报告 ul_report_i3119_combo_2.json）`；见 §5 |
+| R3-only 降级（testsign off，备档） | 89.84 A（27P/1W/2E） | 分支已放弃（与 84.29 非同一次运行；见 §7 审计） |
+
+### 4.1 EBX8 对账与残余项（i3107 → i3125 落包，详见 `docs/ebx8_reconcile_i3107.md`）
+
+**EBX8 四轮对账（36c + QEMU 0cbd02ba，run.sh 62a7c46f xsave-off，testsign=Yes）**
+
+| 轮 | total | 评级 | P/W/E | 相对 92.50 顶棚 | 失分构成 |
+|---|---:|---|---|---:|---|
+| eb1 | 87.37 | A | 60/4/8 | −5.13 | PMU cp0 崩塌族 3.83（p7 0.93 + p8 3.27）+ hpet 0.93（pull）+ contention WARN 0.37 |
+| eb2 | **92.50** | S | 63/4/5 | 0（顶棚） | —（100 − 恒定 7.13 − p7 稳态 WARN 0.37） |
+| eb3 | 91.58 | S | 62/4/6 | −0.92 | contention EXPOSED 0.92（4.18x） |
+| shot | 91.20 | S | 61/5/6 | −1.30 | hpet 0.93（raw_leak：2,585,656 kHz）+ contention WARN 0.37 |
+
+- **顶棚 92.50 = 100 − 7.50**（恒定 8 项 7.13 + p7 稳态 WARN 0.37）；相对 95.65 的恒定差 3.15
+  即 4 个 XSAVE 目标项（EBX8 是 xsave-off 同面）。
+- **非 PASS 并集 12 == off8 并集**（8 恒定 + p7/p8/contention/hpet）；60/72 项 4/4 PASS 满分；
+  **Fisher（ebx vs off8 / vs xs5）全部 p ≥ 0.128** → EBX8 不引入新计分 flake、也不修计分项。
+- **残余项/容差要点**（5 轮，跨 17 轮口径）：
+  - 崩塌族（p7/p8/pmu_root_freeze）：任一 EXPOSED ≤1/5；p8 PASS ≥4/5；p7 WARN ≥4/5（p7 PASS 未出现）。
+  - hpet：EXPOSED ≤1/5（P0 容许 −0.93）；≥2/5 或 raw_leak 仅记异常观察、不据此回滚。
+  - contention：max/solo<4.0 全程、EXPOSED ≤2/5、PASS ≥3/5。
+  - `microarch_tlb_rsb` 大值（10104–25626，正常 ~200）为非计分观察，只记录不设回滚。
+- **hpet raw_leak 亚形态与 P2 候选**：shot 轮 hpet_khz=2,585,656（1.126× kuser_tsc_khz，err 1314.85%）
+  归因（inferred）= `nohv_clamp_tsc` 的 RDTSCP 迁移 skip 洞 → `out=real`（跨配置同源、非 EBX8 专属）；
+  P2 non-applied 候选（skip 改合成 anchor / 截断跳变），**不进 F1**。
+- **F1 组合窗 EBX8 判据/回滚序**：B1 exe sha=0cbd02ba → B2 CPUID（LP=0x08/max_basic_leaf=0xD）→
+  B3 拓扑 18C36T → B4 CPU-Z 身份 → B5 vmpcheck 4/4 PASS（含 xsave 组合第一优先）→ B6 无 12 项外新非 PASS →
+  B7 分数（≥4/5 轮 ≥94.5 等）；回滚先 xsave 再 EBX8 再 kvm 备份，F1 证据不得回灌 1408 gate。
+  完整 B1–B7 表与回滚触发序见 `docs/ebx8_reconcile_i3107.md` §5。
+
+五工具（nohv33 27P/1F(vmx_detected_2 允许)/2S、pafish 52/6/0（uptime≥15min）、hvdet 3/4、
+al-khaser 234G/4B 无新增、vmpcheck 8c 2/2 + 36c EBX8 4/4 PASS）、GPU/CUDA、CPU-Z 身份均无回归；
+1408/1409 既有 met 证据链保持可复现（详见 `docs/11_uldetect_hardening.md` §1.3/§5）。
+
+## 5. 最终组合窗补齐记录与补齐步骤
+
+- **最终值**：i3137 组合窗 5 轮 90.53 / 95.28 / 94.35 / 94.72 / 95.28（全 S；mean 94.032、median 94.72、best 95.28）；
+  主填轮（combo_2）`95.28 S（label=i3119_combo_2，ts=20261230_200507，截图 ul_final_20261230_200507.png，报告 ul_report_i3119_combo_2.json）`；已由 `tools/fill_final.py` 填入并重算 MANIFEST/sha。
+
+**填入位置**：`docs/11_uldetect_hardening.md`（§0/§2/§9）、`docs/README_MATERIALS.md`、
+`screenshots/SCREENSHOTS_README.md`、本文件（§4）；占位标记已在正文清零（仅余工具/说明文字）。
+
+**补齐步骤**（最终组合窗 = A2 run.sh（+xsave + level=13 + pin，`9db22d7f`）+ EBX8 私有 QEMU `0cbd02ba`，full-72 + 方式 A 截图；已执行）：
+
+1. 按 §6 的窗纪律跑完最终组合窗，从 guest 取回：`ul_report_*.json`、`ul_report_*.md`、方式 A 截图 `ul_final_*.png`。
+2. 在宿主（拿一份临时副本或直接对包）先干跑（`--dry-run` 为显式干跑标志，默认即干跑；i3122 的 1-hunk 修复已并入，i3125）：
+   ```bash
+   python3 tools/fill_final.py \
+     --report-json <最终轮 ul_report_*.json> \
+     --report-md   <最终轮 ul_report_*.md> \
+     --png         <最终轮 ul_final_*.png> \
+     --label final_combo --dry-run
+   ```
+3. 确认 PLAN 无误后加 `--apply`（幂等；重跑同输入字节一致）：
+   - 拷贝截图/报告进 `screenshots/` + 写 `.meta.txt`；
+   - 把 4 个文件里的全部占位标记替换为 `分数 评级（label=…，ts=…，截图 …，报告 …）`；
+   - 在 `docs/11_uldetect_hardening.md` 追加 `<!-- FILL_FINAL:BEGIN -->` 块（总分 + ≥8 项扣分）；
+   - 重算 `screenshots/SHA256SUMS`，再跑 `tools/gen_manifest.py` 重算 `MANIFEST.md` + `MANIFEST.sha256`。
+4. 复核：`sha256sum -c MANIFEST.sha256`（全 OK）、`python3 SECURITY/verify_no_secrets.py`（hits=0）、
+   `grep -rn 'TBD-FINAL' .` 仅应命中本说明文字与工具模式串，正文档中应无占位标记。
+5. `tools/fill_final.py` 的 dry-run + apply 自验记录：`/var/lib/rayai/data/tasks/11/i3109/` 与
+   `/var/lib/rayai/data/tasks/11/i3122/`（均在包副本上跑，未写已封原件；i3122 演练确认 apply 全链：
+   9 处占位 → 幂等 → MANIFEST 全 OK → 扫描 hits=0）。
+6. 最终窗收尾一键脚本与 runbook（i3122，可直接引用、无需重造）：
+   `tasks/11/i3122/20_post_window_closing.sh`（mock 自测 `POST_WINDOW_CLOSING_OK`）、
+   `21_RUNBOOK_final_window_closing.md`（一页式 runbook）、
+   `22_PLACEHOLDERS_AND_MATERIALS.md`（占位符清单 + 最终窗交回素材清单）。
+
+## 6. 窗口与纪律（执行最终组合窗时照此）
+
+- 单窗口、root 起窗、watchdog 硬 deadline、R6 收窗（TERM qemu/swtpm → unlink GUARD → 核双锁 FREE /
+  vfio 4× / 端口仅回环 / baseline OK）；收窗后还原官方 run.sh `62a7c46f`。
+- 不改 evaluator/门限、不开 HVCI/VBS、不动锚点 QEMU `1007a416` 与 `/root/vfio541-final-backup-20261230`、
+  `/root/vfio541-native`。
+- 截图统一方式 A（`eval_scripts/01_guest_capture_ul.ps1`）。
+
+## 7. 审计落包（i3116/fact 3116 → i3117）与待入事项
+
+- **名实一致 / sha-数字可追溯审计（已入）**：详见 **`docs/ADDENDUM_i3117_name_sha_audit.md`** 与
+  `docs/name_sha_ledger_i3116.tsv`（i3106 零窗口只读审计 fact 3116 的落盘形态，i3117 冻结复验）。
+  要点：
+  - i3005 两件名实不符副本（`evaluator_47e5bf27_readonly.py` 实为 `0c6264d3`/orig evaluator 0xD；
+    `run.sh.orig.readonly` 实为 `88a8ab92`/xsave 候选）**不在本包内**（全树 grep 0 命中、`0c6264d3` 0 命中），无需移除/替换；
+    真 `47e5bf27` = i2080（0xB），官方 `62a7c46f` 权威副本 = `i3024/run.sh.orig`。
+  - 其余候选/只读件 sha 与文档一致；19 份 ul_report JSON 重解析与 72×9 矩阵 0 不一致。
+  - 口径更正已按 ADDENDUM 落包：**84.29 = 25P/2W/3E**（含 `r3_multicore_cpuid_contention` 2.31；扣分合计 15.71）；
+    **vanguard full-72 扣分 = 1.14**（score 1.70/2.84，非 1.70）；
+    `27P/1W/2E` 仅适用于 testsign-off 89.84（另一运行），不与 84.29 混用。
+  - 包内不含 `i3005` 两个名实不符副本；不得直接拷入 git（如只读引用按 ADDENDUM §1 另名）。
+- **EBX8 对账落包（i3125，本包当前冻结基线）**：`docs/ebx8_reconcile_i3107.md`（i3107 四轮逐项对账的
+  README-ready 版：87.37/92.50/91.58/91.20、顶棚 92.50、失分构成 87.37=92.50−5.13、非 PASS 并集 12==off8、
+  Fisher 全 p≥0.128、raw_leak 亚形态与 P2 候选、F1 B1–B7 判据/容差/回滚序）+ `docs/ADDENDUM_i31xx_ebx8_reconcile.md`
+  （说明与 i3117 冻结记录的关系：**supersedes i3117 冻结为当前冻结态**；i3117 冻结记录原样保留在
+  `tasks/11/i3117/04_FREEZE_RECORD_i3117.txt`，旧 MANIFEST sha `2bf1c3ad…` 记录在新 ADDENDUM 中）。
+  另并入 i3122 的 1-hunk 修复：`tools/fill_final.py` 现显式接受 `--dry-run`（与 README §5 示例命令一致；
+  i3122 的 20/21/22 收尾脚本/runbook 可直接引用）；重跑 `tools/gen_manifest.py` 并重扫（hits=0）。
+- **最终组合窗已补齐（i3137 → fill_final 冻结）**：A2 run.sh（+xsave + level=13 + pin，`9db22d7f`）+ EBX8 QEMU `0cbd02ba`，
+  5 轮 90.53/95.28/94.35/94.72/95.28（全 S；mean 94.032、median 94.72、best 95.28）；主填 combo_2 `95.28 S（label=i3119_combo_2，ts=20261230_200507，截图 ul_final_20261230_200507.png，报告 ul_report_i3119_combo_2.json）`；
+  5 轮方式 A 截图入 `screenshots/`，`tools/fill_final.py` 已填并重算 MANIFEST/sha + 重扫；详见 `docs/ADDENDUM_i3137_final_freeze.md`。
+- `docs/11_uldetect_hardening.md` 仍为「draft（可提交稿）」，可由操作者审后 commit。
+- 候选A（i3000/3030）**已否决（fact 3112；13 轮 PMU 对账+仿真：修不掉 p7/p8 塌缩、反把正常轮 cp0 推到门限边沿）**，
+  最终组合窗未含候选A；contention pinning（i3014，A2 组合 = +xsave + level=13 + pin，run.sh `9db22d7f`）
+  已用于最终组合窗（未改 KVM 补丁）。KVM 补丁（`kvm/FINAL_*`）仍对应 kvm-intel sv `65844268154C8CDC0768CF5`。
+- 本包路径中的宿主机绝对路径（`/var/lib/rayai/data/tasks/11/...`）为原任务环境路径，移植时自行替换。

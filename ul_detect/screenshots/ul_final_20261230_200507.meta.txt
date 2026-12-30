@@ -1,0 +1,11 @@
+method=way_a_guest_copyfromscreen
+label=i3119_combo_2
+timestamp=2026-12-30T20:05:08
+total=95.28
+grade=S
+report_json=ul_report_i3119_combo_2.json
+report_md=ul_report_i3119_combo_2.md
+png=ul_final_20261230_200507.png
+png_sha256=f8c6bb1873935863e656aa2aad28afa87c6c56b5927daaba85d7d890a9f74939
+png_bytes=65141
+source=fill_final.py

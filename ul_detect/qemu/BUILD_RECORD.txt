@@ -1,0 +1,21 @@
+# i3068 BUILD_RECORD (written by 01_build_private_qemu_ebx8.sh @ 20261230_174315) — read by 03_open_window_ebx8_root.sh
+TS=20261230_174315
+NEW_QEMU_BIN=/var/lib/rayai/data/tasks/10/i1814/private_ebx8/qemu-system-x86_64
+NEW_QEMU_SHA256=0cbd02babb83cc4674e6adcfe27fd0c16d24a3da15eba8d5bf3031f2ed950c0c
+NEW_QEMU_BYTES=85055808
+NEW_QEMU_VERSION_LINE=QEMU emulator version 10.2.1
+ANCHOR_PATH=/var/lib/rayai/data/tasks/10/i1814/private/qemu-system-x86_64
+ANCHOR_SHA256=1007a4169a062f8446aa4b2a8787cbdacc3edc3319220ef3baae75c05cd2dcc3
+ANCHOR_SIZE=85055640
+ANCHOR_SHA256_AFTER=1007a4169a062f8446aa4b2a8787cbdacc3edc3319220ef3baae75c05cd2dcc3
+CPU_C=/var/lib/rayai/data/tasks/10/i1814/work/src/qemu-10.2.1/target/i386/cpu.c
+CPU_C_SHA_BEFORE=db07b2cc4bcb4128b718d5edcd82f421d3da748c584dffef6cc6e38da8423ed8
+CPU_C_SHA_AFTER=e1044384724ec9573284fd6b78b957dd20112eb1d65de635540c6e729a378e14
+CPU_C_BACKUP=/var/lib/rayai/data/tasks/10/i1814/work/src/qemu-10.2.1/target/i386/cpu.c.bak_pre_ebx8_20261230_174315
+DIFF=/var/lib/rayai/data/tasks/11/i3068/01_nohv_cpuid1_ebx_lp8.diff
+DIFF_SHA=5813b025747c51f59291255a6670eaad6f6eabbf526c2846d0e8f25ba104e999
+BUILD_CMD=ninja -C /var/lib/rayai/data/tasks/10/i1814/work/src/qemu-10.2.1/build -j16 qemu-system-x86_64
+BUILD_LOG=/var/lib/rayai/data/tasks/11/i3068/logs/build_ebx8_20261230_174315.log
+BUILD_RC=0
+BUILT_BIN=/var/lib/rayai/data/tasks/10/i1814/work/src/qemu-10.2.1/build/qemu-system-x86_64
+BUILT_BIN_SHA256=0cbd02babb83cc4674e6adcfe27fd0c16d24a3da15eba8d5bf3031f2ed950c0c

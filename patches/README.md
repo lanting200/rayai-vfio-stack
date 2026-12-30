@@ -14,3 +14,5 @@
 - `optional/P6_msr_platform_id_0x17.diff`、`optional/P7_broadwell_c_cache_info.diff` — CPU-Z 身份调优（B 档 / Broadwell 可选，最终 A 档未用）。
 - `verify/` — 构建清单（configure 参数、二进制 sha、blob sha 等）与验证输出。
 用 `scripts/apply_qemu_patch_series.sh` 或 `scripts/build_qemu_10.2.1.sh` 依次应用。
+
+- 去虚拟化二期最终版 KVM 补丁见 `ul_detect/kvm/FINAL_kvm-7.0.0-48-nohv-dvfio_head.patch`（980 行，取代本目录 v1 872 行）；QEMU CPUID.1 EBX=8 补丁见 `ul_detect/qemu/nohv_cpuid1_ebx_lp8.diff`。
