@@ -1,0 +1,255 @@
+--- a/hw/smbios/smbios.c
++++ b/hw/smbios/smbios.c
+@@ -553,12 +553,18 @@
+ #define T2_BASE 0x200
+ #define T3_BASE 0x300
+ #define T4_BASE 0x400
++#define T8_BASE 0x800 /* i96 */
+ #define T9_BASE 0x900
+ #define T11_BASE 0xe00
++#define T18_BASE 0x1200 /* i96 */
++#define T26_BASE 0x1A00 /* i96 */
++#define T27_BASE 0x1B00 /* i96 */
++#define T28_BASE 0x1C00 /* i96 */
+ 
+ #define T16_BASE 0x1000
+ #define T17_BASE 0x1100
+ #define T19_BASE 0x1300
++#define T20_BASE 0x1400 /* i109 */
+ #define T32_BASE 0x2000
+ #define T41_BASE 0x2900
+ #define T127_BASE 0x7F00
+@@ -748,7 +754,7 @@
+     struct type8_instance *t8;
+ 
+     QTAILQ_FOREACH(t8, &type8, next) {
+-        SMBIOS_BUILD_TABLE_PRE(8, T0_BASE + instance, true);
++        SMBIOS_BUILD_TABLE_PRE(8, T8_BASE + instance, true); /* i96: was T0_BASE */
+ 
+         SMBIOS_TABLE_SET_STR(8, internal_reference_str, t8->internal_reference);
+         SMBIOS_TABLE_SET_STR(8, external_reference_str, t8->external_reference);
+@@ -844,6 +850,73 @@
+     SMBIOS_BUILD_TABLE_POST;
+ }
+ 
++/* i96: SMBIOS type 18 32-bit Memory Error Information (len 0x17) */
++static void smbios_build_type_18_table(void)
++{
++    SMBIOS_BUILD_TABLE_PRE(18, T18_BASE, true);
++
++    t->error_type = 0x03;         /* OK */
++    t->error_granularity = 0x03;  /* Device level */
++    t->error_operation = 0x03;    /* Read */
++    t->vendor_syndrome = cpu_to_le32(0);
++    t->memory_array_error_address = cpu_to_le32(0);
++    t->device_error_address = cpu_to_le32(0);
++    t->error_resolution = cpu_to_le32(0);
++
++    SMBIOS_BUILD_TABLE_POST;
++}
++
++/* i96: SMBIOS type 26 Voltage Probe (v2.6, len 0x16) */
++static void smbios_build_type_26_table(void)
++{
++    SMBIOS_BUILD_TABLE_PRE(26, T26_BASE, true);
++
++    SMBIOS_TABLE_SET_STR(26, description_str, "Voltage Probe 1");
++    t->location_and_status = (0x03 << 5) | 0x07; /* Status OK, Motherboard */
++    t->maximum_value = cpu_to_le16(3300);  /* 3.300 V */
++    t->minimum_value = cpu_to_le16(0);
++    t->resolution = cpu_to_le16(10);       /* 1.0 mV */
++    t->tolerance = cpu_to_le16(5);
++    t->accuracy = cpu_to_le16(0x8000);     /* Unknown */
++    t->oem_defined = cpu_to_le32(0);
++    t->nominal_value = cpu_to_le16(1200);  /* 1.200 V */
++
++    SMBIOS_BUILD_TABLE_POST;
++}
++
++/* i96: SMBIOS type 27 Cooling Device (v2.7, len 0x0F) */
++static void smbios_build_type_27_table(void)
++{
++    SMBIOS_BUILD_TABLE_PRE(27, T27_BASE, true);
++
++    t->temperature_probe_handle = cpu_to_le16(T28_BASE);
++    t->device_type_and_status = (0x03 << 5) | 0x03; /* Status OK, Fan */
++    t->cooling_unit_group = 1;
++    t->oem_defined = cpu_to_le32(0);
++    t->nominal_speed = cpu_to_le16(2000); /* rpm */
++    SMBIOS_TABLE_SET_STR(27, description_str, "CPU Fan 1");
++
++    SMBIOS_BUILD_TABLE_POST;
++}
++
++/* i96: SMBIOS type 28 Temperature Probe (v2.6, len 0x16) */
++static void smbios_build_type_28_table(void)
++{
++    SMBIOS_BUILD_TABLE_PRE(28, T28_BASE, true);
++
++    SMBIOS_TABLE_SET_STR(28, description_str, "Temperature Probe 1");
++    t->location_and_status = (0x03 << 5) | 0x03; /* Status OK, Processor */
++    t->maximum_value = cpu_to_le16(900);   /* 90.0 C */
++    t->minimum_value = cpu_to_le16(0);
++    t->resolution = cpu_to_le16(125);      /* 0.125 C */
++    t->tolerance = cpu_to_le16(0);
++    t->accuracy = cpu_to_le16(0x8000);     /* Unknown */
++    t->oem_defined = cpu_to_le32(0);
++    t->nominal_value = cpu_to_le16(400);   /* 40.0 C */
++
++    SMBIOS_BUILD_TABLE_POST;
++}
++
+ #define MAX_T16_STD_SZ 0x80000000 /* 2T in Kilobytes */
+ 
+ static void smbios_build_type_16_table(unsigned dimm_cnt)
+@@ -880,7 +953,7 @@
+     SMBIOS_BUILD_TABLE_PRE(17, T17_BASE + instance, true); /* required */
+ 
+     t->physical_memory_array_handle = cpu_to_le16(0x1000); /* Type 16 above */
+-    t->memory_error_information_handle = cpu_to_le16(0xFFFE); /* Not provided */
++    t->memory_error_information_handle = cpu_to_le16(T18_BASE); /* i109: link type 18 */
+     t->total_width = cpu_to_le16(0xFFFF); /* Unknown */
+     t->data_width = cpu_to_le16(0xFFFF); /* Unknown */
+     size_mb = QEMU_ALIGN_UP(size, MiB) / MiB;
+@@ -941,6 +1014,38 @@
+     SMBIOS_BUILD_TABLE_POST;
+ }
+ 
++/* i109: SMBIOS type 20 Memory Device Mapped Address (len 0x23) */
++static void smbios_build_type_20_table(unsigned instance, unsigned offset,
++                                       uint64_t start, uint64_t size)
++{
++    uint64_t end, start_kb, end_kb;
++
++    SMBIOS_BUILD_TABLE_PRE(20, T20_BASE + offset + instance, true);
++
++    end = start + size - 1;
++    assert(end > start);
++    start_kb = start / KiB;
++    end_kb = end / KiB;
++    if (start_kb < UINT32_MAX && end_kb < UINT32_MAX) {
++        t->starting_address = cpu_to_le32(start_kb);
++        t->ending_address = cpu_to_le32(end_kb);
++        t->extended_starting_address =
++            t->extended_ending_address = cpu_to_le64(0);
++    } else {
++        t->starting_address = t->ending_address = cpu_to_le32(UINT32_MAX);
++        t->extended_starting_address = cpu_to_le64(start);
++        t->extended_ending_address = cpu_to_le64(end);
++    }
++    t->memory_device_handle = cpu_to_le16(T17_BASE); /* i109: type 17 device 0 */
++    t->memory_array_mapped_address_handle =
++        cpu_to_le16(T19_BASE + offset + instance); /* matching type 19 */
++    t->partition_row_position = 1; /* one device per row (matches type 19) */
++    t->interleave_position = 0; /* not interleaved */
++    t->interleaved_data_depth = 0;
++
++    SMBIOS_BUILD_TABLE_POST;
++}
++
+ static void smbios_build_type_32_table(void)
+ {
+     SMBIOS_BUILD_TABLE_PRE(32, T32_BASE, true); /* required */
+@@ -1156,17 +1261,28 @@
+         smbios_build_type_17_table(i, GET_DIMM_SZ);
+     }
+ 
++    smbios_build_type_18_table(); /* i96 */
++
+     for (i = 0; i < mem_array_size; i++) {
+         smbios_build_type_19_table(i, offset, mem_array[i].address,
+                                    mem_array[i].length);
+     }
+ 
++    for (i = 0; i < mem_array_size; i++) {
++        smbios_build_type_20_table(i, offset, mem_array[i].address,
++                                   mem_array[i].length);
++    }
++
+     /*
+      * make sure 16 bit handle numbers in the headers of tables 19
+      * and 32 do not overlap.
+      */
+     assert((mem_array_size + offset) < (T32_BASE - T19_BASE));
+ 
++    smbios_build_type_26_table(); /* i96 */
++    smbios_build_type_27_table(); /* i96 */
++    smbios_build_type_28_table(); /* i96 */
++
+     smbios_build_type_32_table();
+     smbios_build_type_38_table();
+     smbios_build_type_41_table(errp);
+--- a/include/hw/firmware/smbios.h
++++ b/include/hw/firmware/smbios.h
+@@ -303,6 +303,71 @@
+     uint64_t extended_ending_address;
+ } QEMU_PACKED;
+ 
++/* SMBIOS type 20 - Memory Device Mapped Address (v2.7) -- i109 */
++struct smbios_type_20 {
++    struct smbios_structure_header header;
++    uint32_t starting_address;
++    uint32_t ending_address;
++    uint16_t memory_device_handle;
++    uint16_t memory_array_mapped_address_handle;
++    uint8_t partition_row_position;
++    uint8_t interleave_position;
++    uint8_t interleaved_data_depth;
++    uint64_t extended_starting_address;
++    uint64_t extended_ending_address;
++} QEMU_PACKED;
++
++/* SMBIOS type 18 - 32-bit Memory Error Information -- i96 */
++struct smbios_type_18 {
++    struct smbios_structure_header header;
++    uint8_t error_type;
++    uint8_t error_granularity;
++    uint8_t error_operation;
++    uint32_t vendor_syndrome;
++    uint32_t memory_array_error_address;
++    uint32_t device_error_address;
++    uint32_t error_resolution;
++} QEMU_PACKED;
++
++/* SMBIOS type 26 - Voltage Probe (v2.6) -- i96 */
++struct smbios_type_26 {
++    struct smbios_structure_header header;
++    uint8_t description_str;
++    uint8_t location_and_status;
++    uint16_t maximum_value;
++    uint16_t minimum_value;
++    uint16_t resolution;
++    uint16_t tolerance;
++    uint16_t accuracy;
++    uint32_t oem_defined;
++    uint16_t nominal_value;
++} QEMU_PACKED;
++
++/* SMBIOS type 27 - Cooling Device (v2.7) -- i96 */
++struct smbios_type_27 {
++    struct smbios_structure_header header;
++    uint16_t temperature_probe_handle;
++    uint8_t device_type_and_status;
++    uint8_t cooling_unit_group;
++    uint32_t oem_defined;
++    uint16_t nominal_speed;
++    uint8_t description_str;
++} QEMU_PACKED;
++
++/* SMBIOS type 28 - Temperature Probe (v2.6) -- i96 */
++struct smbios_type_28 {
++    struct smbios_structure_header header;
++    uint8_t description_str;
++    uint8_t location_and_status;
++    uint16_t maximum_value;
++    uint16_t minimum_value;
++    uint16_t resolution;
++    uint16_t tolerance;
++    uint16_t accuracy;
++    uint32_t oem_defined;
++    uint16_t nominal_value;
++} QEMU_PACKED;
++
+ /* SMBIOS type 32 - System Boot Information */
+ struct smbios_type_32 {
+     struct smbios_structure_header header;

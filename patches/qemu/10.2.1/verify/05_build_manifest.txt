@@ -1,0 +1,52 @@
+# QEMU 10.2.1 private build manifest (i1814)
+# generated: 2026-12-28T13:57:37+08:00
+host: Linux 7.0.0-48-generic  nproc=40  gcc=15  meson=1.10.1  ninja=1.13.2  python=Python 3.14.4
+src_orig_tar: /var/lib/rayai/data/tasks/10/i1782/acquire/qemu_10.2.1+ds.orig.tar.xz
+src_orig_sha256: 4f495c2a523f78f50cc83327cabf01e7e89c6b9a5d3d6cadd9e78de94b25c416
+src_tree: /var/lib/rayai/data/tasks/10/i1814/work/src/qemu-10.2.1
+patches_applied_in_order:
+   P0_spcr_ubuntu.patch          6eb4dac2cd99e8ede41f5a8e95c5a9a678ef1ad5f2098cc6f9cd9750b84e4ddd
+   P1_thermalzone.diff           d76b0445ed8c5b8690b78e44812ffca3d6c3ba0c81e0e9d326909b600f08d6c5
+   P2_waet_fadt_pnp_wsmt.diff    1cb6a3aae3e3221b4d0af313c4e900e40f85d9e9f00da72e6a425430a2617061
+   P3_smbios_C1_D3_merged.diff   a21c8e6eff4a7ebae6b8ff0d649796638c8126719f80eff856ff6683642ae905
+   P4_pci_vendor.diff            22938b9ca95dcd3af0e80f874fdc0f3c6abfaef692f3abc2d4609de6874c686f
+   P5_cpu6_ecx1.diff             b3c8968eaf8ccc26537d39d451f0b0c3c6447452f690a3611a7bd06be55d615d
+debian_aux_patches_for_ds_orig (needed because orig tar=+ds strips blobs):
+   D1_skip_unpack_edk2_blobs.patch  (distro debian/patches/skip-unpack-edk2-blobs.patch, pc-bios/meson.build only)
+   D2_skip_install_dtb.patch        (distro debian/patches/skip-install-dtb.patch, pc-bios/meson.build only)
+wheel_fetched_for_P4:
+   python/wheels/pycotap-1.3.1-py3-none-any.whl  sha256=1c3a25b3ff89e48f4e00f1f71dbbc1642b4f65c65d416524d07e73492fff25ea  (PyPI pycotap==1.3.1, 5119 B)
+configure_cmd:
+   bash ../configure --target-list=x86_64-softmmu --prefix=/var/lib/rayai/data/tasks/10/i1814/private/install --python=/usr/bin/python3 --disable-docs --disable-werror --disable-plugins --disable-xen --disable-gtk --disable-sdl --disable-spice --disable-install-blobs --disable-download --enable-kvm --enable-slirp --enable-tpm --enable-vnc
+configure_summary_highlights: kvm=YES slirp=YES tpm=YES vnc=YES werror=false wrap_mode=nodownload install_blobs=false
+build_cmd: ninja -C build -j 24 qemu-system-x86_64
+build_log: /var/lib/rayai/data/tasks/10/i1814/logs/ninja_build.log (1818 steps; warnings=1: build_waet defined but not used [-Wunused-function], expected per i1804 R1)
+binary_src_path: /var/lib/rayai/data/tasks/10/i1814/work/src/qemu-10.2.1/build/qemu-system-x86_64
+binary_private_path: /var/lib/rayai/data/tasks/10/i1814/private/qemu-system-x86_64
+binary_sha256: 1007a4169a062f8446aa4b2a8787cbdacc3edc3319220ef3baae75c05cd2dcc3
+binary_size: 85055640
+binary_version: QEMU emulator version 10.2.1
+system_qemu_unchanged_sha256: 0d87c85c1048193d224f8ae51b108fda7451ee7d702f3167e421eb357d8061ed
+build_option_differences_vs_distro (P3, record only):
+   - no --enable-modules (static build)
+   - no --with-pkgversion Debian string (--version = "QEMU emulator version 10.2.1")
+   - no seccomp / udev / numa / libpng / libjpeg / libiscsi / libssh / curl / gt
+     (auto-disabled: dev libs absent; not used by this VM argv)
+   - gtk/sdl/spice/xen/plugins/docs disabled
+   - install_blobs=false; pc-bios edk2/dtb unpack skipped via D1/D2 (blobs stripped in +ds orig tar)
+   - prefix = /var/lib/rayai/data/tasks/10/i1814/private/install
+
+# ---- P2/P3 handoff addendum (2026-12-28T14:02:07+08:00) ----
+private_run_sh_copy: private/run.sh.w1_qemubin (based on i1815/drafts/run.sh.w1r2_a1 a05bade7/151L; +3L early QEMU_BIN defaults => 154L; bash -n rc=0)
+private_run_sh_sha256: 508485f5f3f3e31eb79e2a54da68375f4808a887ef91807437da20ddf1699238
+QEMU_BIN_set_to: /var/lib/rayai/data/tasks/10/i1814/private/qemu-system-x86_64
+QEMU_BIN_SHA256_set_to: 1007a4169a062f8446aa4b2a8787cbdacc3edc3319220ef3baae75c05cd2dcc3
+run_sh_build_target: W1r2 A档 (-vmx), 26 SMBIOS blobs; run.sh diff: verify/07_runsh_qemubin.diff
+smbios_blobs_pack: private/smbios_blobs/ (26 files; 13 type8 from i1517/drafts/blobs + 003/007/008/009/040 from i1517/drafts/blobs + 041/042 = i1786 Option A fixed (off6..7=0012, sha 5418bdc7/06b77995) + 6 extra (018/020x2/026/027/028) from i1765/drafts/smbios_extra_blobs)
+smbios_blobs_list_sha: verify/06_smbios_blobs_26.sha256
+datadir_bridge: i1814/share/qemu -> /usr/share/qemu ; i1814/share/qemu-firmware -> /usr/share/seabios (private binary CONFIG_QEMU_DATADIR resolves to <i1814>/share/qemu, firmwarepath to <i1814>/share/qemu-firmware; stock -L help dirs matched; vgabios-stdvga.bin reachable)
+P3_source_option_delta_note: source SMBIOS (P3) built into binary but inert at runtime when run.sh supplies blobs for types 8/18/20/26/27/28; ACPI (P1/P2/P0), VEN_1B36 (P4) and CPUID.6 ECX=1 (P5) are effective
+enum_ide_scsi_directed_fix: per i1802 hit matrix = 0 new hit source in W1 vs old A0 (common disk Disk&Ven_Samsung&Prod_SSD_870_EVO_1TB; W1 new devices only Enum\PCI 0-hit) -> no source or param change; O-W1-D residual (guest Enum key dump) left to window
+selfcheck: verify/08_selfcheck_rev_neg.txt (reverse -R P5..P0 -> 9/9 pristine sha OK; forward re-apply -> 9/9 seriesA sha OK; negatives 6/6 reapply rc=1 + C1_then_D3 rc=1 + reverse_on_pristine rc=1; guard predicates PASS)
+cpuid6_evidence: verify/04b_cpuid6_evidence.txt (jt 0xb8aa88[6] -> 0x777910; 0x777922 movl $0x1,(%r8); 0xC0000000 at 0x777290 -> 0x7772a2 movl $0x0,(%r8) independent)
+not_done: no window (no qemu VM start / no WinRM / no locks); /usr/bin/qemu unchanged; /root/vfio541-native & .bak untouched

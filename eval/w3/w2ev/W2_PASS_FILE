@@ -1,0 +1,7 @@
+# W2 539 PASS evidence — kv schema per i1871/scripts/w3_b_gates.py cmd_w2ev (i2103 build_w2_pass_evidence.py from W2 OUT /var/lib/rayai/data/tasks/10/i2866/out/w2_539_20261230-020947)
+W2_539_PASS=1
+W2_ANALYZER_OVERALL=PASS
+W2_VALID_REPS=3
+W2_ANALYZER_RC=0
+W2_SHA256SUMS_RC=0
+W1_PREREQ=PASS

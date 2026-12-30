@@ -1,0 +1,16 @@
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -8029,7 +8029,12 @@
+         /* Thermal and Power Leaf */
+         *eax = env->features[FEAT_6_EAX];
+         *ebx = 0;
+-        *ecx = 0;
++        /* nohv (i171): advertise APERFMPERF (ECX[0]=1). Live nohv KVM
++         * synthesizes IA32_MPERF/IA32_APERF (0xE7/0xE8) unconditionally
++         * (+48/+40 per read), and timing_detected_4/5 require ECX[0]=1
++         * to read them. EAX/EBX/ECX[3] left untouched to avoid exposing
++         * 0x1A2/0x1AD/0x1B0 MSRs. */
++        *ecx = 1;
+         *edx = 0;
+         break;
+     case 7:

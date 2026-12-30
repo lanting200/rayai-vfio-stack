@@ -1,0 +1,11 @@
+name	sha256	bytes	role
+apply_stage_i2469.sh	2693c5051e1e3e460dde366d3a6cd5695f16520d5e8faf4d697306d6d51a23bb	5965	apply stage/rollback (i2469; mv-not-rm; i2648 pins)
+collect_stateA_541n_r4_i2469.sh	adaeec225129993f14cfc02b838df9a1f815b9e2c3f44a094b3fb8e50d9a66b3	35786	collector r4 i2625+i2648 (bounded CPU-Z step + guest-check rc/proc)
+guest_collect_stateA_541n.ps1	1746cd50a32fea8bf2b8c34a864dbd41071e58d20fb09bb74cf40c002a885868	10961	guest ps1 i2648 (CPU-Z bounded + PARTIAL)
+tools_eof/i630_tool_pafish.ps1	e826660909be4411971fa92b888b15fbb04a7fee150e53a8a9e7b3bae1df23cc	1224	raw89 pafish ps1 e8266609 (PAFRAW x89 observability)
+w1r2_collect_alk_guard_wrapper.base.sh	40cf7472062250f50f611a4fb4f3fe2ccf875a7db147cee16767b274e9f676ea	13366	wrapper base 40cf7472 (i2293; read-only reference)
+w1r2_collect_alk_guard_wrapper.local_copy.sh	f80e2b9ae915b168c986ea84de4338a8648ce62b61eb59a0ae8e0db818c105ef	13366	wrapper local copy f80e2b9a (L66 pin -> e8266609)
+slot_window20_executor_collector_slot.diff	fe01d5efb6d3d55d84b8c33c98f5a204664b1eb38abded0d8aa0f9e7c43a8fb5	2819	i2498 slot diff (reference; path collect/ note)
+slot_wrapper_local_copy.diff	e8388b14482c566d7af1d514e53ca04b2e27a3e9081a1f08f885dbda6050ee2c	745	i2498 wrapper local copy diff (reference)
+guest-check_i2648	dc5f442b4a78cac36e776b0d4d8c6361561de9d8602f9a016fd6ef0493663d5f	2367	i2648 guest-check exe-criterion fix (stage via stage_guest_check_i2648.sh)
+stage_guest_check_i2648.sh	b5356d26967782bbeb19aa92877db9d067e3153988d6a32cc92573249ce2fb87	2515	i2648 workcopy guest-check staging helper (non-applied)

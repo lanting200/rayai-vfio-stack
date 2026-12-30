@@ -1,0 +1,39 @@
+--- executor_base.sh	2026-12-29 12:30:54.012464912 +0800
++++ executor_slot_draft.sh	2026-12-29 12:30:54.037142179 +0800
+@@ -39,8 +39,8 @@
+ # --- i2210 evaluator overlay pin (i2202 27ef4843; path+sha pin line only) ---
+ EVALUATOR_OVERLAY="$T10/i2202/drafts/evaluator_combo_merged_planA_badslot_i2202.py"
+ EVALUATOR_OVERLAY_SHA="27ef4843a544b9936ea39b8ceb7b98f26a8230bc8cd5178c5550008e416d2b43"
+-WRAPPER="$T10/i2293/win16/executor/w1r2_collect_alk_guard_wrapper.sh"
+-WRAPPER_SHA="40cf7472062250f50f611a4fb4f3fe2ccf875a7db147cee16767b274e9f676ea"
++WRAPPER="$HERE/collector/w1r2_collect_alk_guard_wrapper.sh"
++WRAPPER_SHA="f80e2b9ae915b168c986ea84de4338a8648ce62b61eb59a0ae8e0db818c105ef"
+ COLLECTOR_SHA="e1ef8dfd8663e7abab0e4bbf83fc74be555bf3213bce681ba173c3859332b9f5"
+ # --- i2184 collector wiring (i1964 wrapper 2e4d0862 L66-67 env seam) ---
+ # The i1964 wrapper pins the live workcopy collector at e1ef8dfd (L62) and only
+@@ -48,8 +48,8 @@
+ # executor calls the wrapper with --expected-sig 000206c2 (L1145 唯一允许).
+ # Wiring: default-export the pinned patched collector (i2178 8bcf4cad) through the
+ # wrapper env seam; any other (path, sha) pair is rejected fail-closed in phase 1.
+-I2184_COLLECTOR_PIN="$HERE/collect_stateA_541n_r3.sh"
+-I2184_COLLECTOR_SHA_PIN="f753c796a1e23b9b55ae7c57dec3538f61a5746c11bdc1aa7d31f65a060e8dc7"
++I2184_COLLECTOR_PIN="$HERE/collector/collect_stateA_541n.sh"
++I2184_COLLECTOR_SHA_PIN="7128b37c1619f644eafa1559d66535b822d5b2dc8c1c17a6f4178aa3b04a3ba7"
+ I1964_COLLECTOR="${I1964_COLLECTOR:-$I2184_COLLECTOR_PIN}"
+ I1964_COLLECTOR_SHA="${I1964_COLLECTOR_SHA:-$I2184_COLLECTOR_SHA_PIN}"
+ export I1964_COLLECTOR I1964_COLLECTOR_SHA
+@@ -72,12 +72,12 @@
+ PAFISH_RUNNER="$T10/i1983/scripts/pafish64_quiet_retest_i1983.sh"
+ PAFISH_RUNNER_SHA="f753771be6949b97bb0f444cc6587875b3fbfc76b9eb740c48cb2d28ec9adce9"
+ # i2238 sha-pin closure: eof tools dir optional slot (default = i1952/tools_eof) + sidecar constants
+-TOOLS_EOF="${EOF_TOOLS_DIR:-$T10/i1952/tools_eof}"
++TOOLS_EOF="${EOF_TOOLS_DIR:-$HERE/collector/tools_eof}"
+ BUILDER_SHA="83fe929915875460796e89e40fdca5bf2926b4b903ac0144d4b92062ae22ba1a"
+ NOHV_PARSE_SHA="a76f261b610d754df52238c316667852118c6209cfe9d49c824d619b2612691c"
+ EOF_ALK_PS1_SHA="a3dd2b06dd332e35f9b2edd638da1148d7f894d4eabce1e1014485e5887c41bc"
+ EOF_NOHV_PS1_SHA="bb554de506c2e46844d5fdccaae1caae5ce21c4323be02d376bc062355adafa8"
+-EOF_PAFISH_PS1_SHA="86be4c9ba3844b1ac3d404c101da7e0a6e2d6bf57a783b4ebced1acf6025d4c7"
++EOF_PAFISH_PS1_SHA="e826660909be4411971fa92b888b15fbb04a7fee150e53a8a9e7b3bae1df23cc"
+ EOF_HVDET_PS1_SHA="466494e2ef688837102806e24c120c0ec73daa66b4259eeca6b1e316b5bd893d"
+ EOF_VMP_PS1_SHA="527cb3351c27235e363707e65b55ad464b451ae330adcc4793a3f94058a50ed7"
+ COLLECTOR_GUEST_PS1_SHA="17a0e33340c799e448e70a0c0cedcd3e5ceac2580f452783976b0b3b52a93034"

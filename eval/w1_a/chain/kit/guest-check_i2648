@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$(readlink -f "$0")")"
+case "${1:-}" in status|cuda|reboot|shutdown|drivers) ;; *) echo 'expected check name'; exit 2;; esac
+[[ -f $1.ps1 && -s qemu.pid && -S qmp.sock ]]
+pid=$(cat qemu.pid)
+# i2648: exe criterion fix.  The window runs the PRIVATE QEMU 10.2.1
+# (/var/lib/rayai/data/tasks/10/i1814/private/qemu-system-x86_64, sha 1007a416...),
+# so the old hard-coded `== /usr/bin/qemu-system-x86_64` test failed under `set -e`
+# on every call (window22: collector guest-check x3 exited rc1 immediately ->
+# gpu evidence never complete -> forced executor P3.C supplement).
+exe=$(readlink -f /proc/"$pid"/exe 2>/dev/null || true)
+case "$(basename "${exe:-}")" in
+  qemu-system-x86_64|qemu-system-x86_64-*) ;;
+  *) echo "GUEST_CHECK_FAIL unexpected_qemu_exe exe=${exe:-MISSING} pid=$pid" >&2; exit 1 ;;
+esac
+if [ -n "${GUEST_CHECK_GATE_PROC:-}" ]; then
+  gexe=$(python3 -c '
+import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get("exe", ""))
+except Exception:
+    print("")
+' "$GUEST_CHECK_GATE_PROC" 2>/dev/null || true)
+  if [ -z "$gexe" ] || [ "$exe" != "$gexe" ]; then
+    echo "GUEST_CHECK_FAIL gate_proc_exe_mismatch exe=${exe:-MISSING} gate=${gexe:-MISSING} proc=$GUEST_CHECK_GATE_PROC" >&2
+    exit 1
+  fi
+fi
+ss -Hltnp sport = :45987 | grep -F '127.0.0.1:45987' | grep -Fq "pid=$pid,"
+# Use the configured Win11 management account only for this local Windows copy.
+python3 - "$1.ps1" <<'PY' | timeout 100 chroot /opt/kali-rootfs /usr/bin/ruby -rwinrm -rjson -e '
+cp=JSON.parse(STDIN.read)
+conn=WinRM::Connection.new(endpoint: "http://127.0.0.1:45987/wsman",user: cp.fetch("user"),password: cp.fetch("password"),transport: :negotiate,retry_limit: 1,operation_timeout: 55,receive_timeout: 70)
+rc=1
+conn.shell(:powershell) do |shell|
+ result=shell.run(cp.fetch("script")) do |out,err|
+   STDOUT.write(out) if out; STDERR.write(err) if err
+ end
+ rc=result.exitcode
+end
+puts "PS_EXIT=#{rc}"; exit(rc || 1)
+' | tee "logs/$(date +%Y%m%d-%H%M%S)-$1.txt"
+import pathlib,re,json,sys
+v=pathlib.Path('/var/lib/rayai/data/sessions/conv-7/vm/STATUS.md').read_text(errors='replace')
+a=re.search(r'winrm -i 127\.0\.0\.1 -u (rayai) -p ([^\s`]+)',v)
+if not a: sys.exit('Windows VM management account not configured')
+print(json.dumps(dict(user=a[1],password=a[2],script=pathlib.Path(sys.argv[1]).read_text())))
+PY

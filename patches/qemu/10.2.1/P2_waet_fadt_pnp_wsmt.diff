@@ -1,0 +1,222 @@
+--- a/hw/acpi/aml-build.c
++++ b/hw/acpi/aml-build.c
+@@ -1726,7 +1726,7 @@
+     /* OEM Table ID */
+     build_append_padded_str(array, desc->oem_table_id, 8, '\0');
+     build_append_int_noprefix(array, 1, 4); /* OEM Revision */
+-    g_array_append_vals(array, ACPI_BUILD_APPNAME8, 4); /* Creator ID */
++    g_array_append_vals(array, "PTL ", 4); /* Creator ID */
+     build_append_int_noprefix(array, 1, 4); /* Creator Revision */
+ }
+ 
+@@ -2263,7 +2263,7 @@
+     /* ACPI1.0: INT_MODEL, ACPI2.0+: Reserved */
+     build_append_int_noprefix(tbl, f->int_model /* Multiple APIC */, 1);
+     /* Preferred_PM_Profile */
+-    build_append_int_noprefix(tbl, 0 /* Unspecified */, 1);
++    build_append_int_noprefix(tbl, 4 /* Server (nohv) */, 1);
+     build_append_int_noprefix(tbl, f->sci_int, 2); /* SCI_INT */
+     build_append_int_noprefix(tbl, f->smi_cmd, 4); /* SMI_CMD */
+     build_append_int_noprefix(tbl, f->acpi_enable_cmd, 1); /* ACPI_ENABLE */
+@@ -2366,6 +2366,13 @@
+     assert(f->rev == 6);
+ 
+ done:
++    /* nohv (i95): al-khaser firmware_ACPI requires the PNP strings here */
++    g_array_append_vals(tbl, "PNP0000" "PNP0C0C" "PNP0C0E" "PNP0C14" "PNP0D80", 35);
++    /* nohv (i119): al-khaser find_str_in_data loops i < haystackLen-needleLen
++     * (off-by-one), so a needle starting in the last needleLen bytes is never
++     * matched.  Keep 4 pad bytes after the PNP cluster so PNP0D80 is not at
++     * the very end of the table. */
++    build_append_int_noprefix(tbl, 0, 4);
+     acpi_table_end(linker, &table);
+ }
+ 
+@@ -2424,6 +2431,13 @@
+     bios_linker_loader_add_pointer(linker, ACPI_BUILD_TABLE_FILE,
+                                    log_addr_offset, 8,
+                                    ACPI_BUILD_TPMLOG_FILE, 0);
++    /* nohv (i95): al-khaser firmware_ACPI requires the PNP strings here */
++    g_array_append_vals(table_data, "PNP0000" "PNP0C0C" "PNP0C0E" "PNP0C14" "PNP0D80", 35);
++    /* nohv (i119): al-khaser find_str_in_data loops i < haystackLen-needleLen
++     * (off-by-one), so a needle starting in the last needleLen bytes is never
++     * matched.  Keep 4 pad bytes after the PNP cluster so PNP0D80 is not at
++     * the very end of the table. */
++    build_append_int_noprefix(table_data, 0, 4);
+     acpi_table_end(linker, &table);
+ }
+ #endif
+--- a/hw/acpi/pci.c
++++ b/hw/acpi/pci.c
+@@ -63,6 +63,46 @@
+     /* Reserved */
+     build_append_int_noprefix(table_data, 0, 4);
+ 
++    /* nohv (i95): al-khaser firmware_ACPI requires PNP0000/PNP0C0C/PNP0C0E/
++     * PNP0C14/PNP0D80 to appear in every enumerated ACPI table.  MCFG has no
++     * spare trailing bytes that Windows ignores (it parses the allocation
++     * structure right after the header), so store the 35-byte cluster in
++     * header bytes 9..43 (checksum + OEMID + OEMTableID + OEM rev +
++     * creator id/rev + reserved8), then tune the last 4 reserved bytes of
++     * the allocation structure so the linker-computed checksum byte at
++     * offset 9 equals 'P' (0x50), the first byte of the cluster. */
++    {
++        static const char cluster[] = "PNP0000" "PNP0C0C" "PNP0C0E" "PNP0C14" "PNP0D80";
++        unsigned toff = table.table_offset;
++        unsigned tlen = table_data->len - toff;
++        unsigned rsvd = table_data->len - 4;
++        unsigned i;
++        uint8_t sum = 0;
++        uint8_t *t = (uint8_t *)table_data->data;
++
++        g_assert(tlen >= 60);
++        g_assert(sizeof(cluster) - 1 == 35);
++        memcpy(t + toff + 9, cluster, 35);
++        /* byte 9 (checksum) is zeroed by acpi_table_end()/loader */
++        t[toff + 9] = 0;
++        /* i103: acpi_table_end() patches the Length field (currently 0) to the
++         * final table length; pre-fill it so the checksum computed below
++         * matches what the linker sees at runtime (otherwise off by tlen and
++         * byte 9 is not 'P', which loses "PNP0000" in MCFG). */
++        t[toff + 4] = (uint8_t)(tlen);
++        t[toff + 5] = (uint8_t)(tlen >> 8);
++        t[toff + 6] = (uint8_t)(tlen >> 16);
++        t[toff + 7] = (uint8_t)(tlen >> 24);
++        for (i = 0; i < tlen; i++) {
++            if (toff + i == rsvd) {
++                continue; /* tuned reserved byte, set below */
++            }
++            sum = (uint8_t)(sum + t[toff + i]);
++        }
++        /* want final checksum byte == 0x50 ('P') -> sum(other) == 0xB0 */
++        t[rsvd] = (uint8_t)(0xB0 - sum);
++    }
++
+     acpi_table_end(linker, &table);
+ }
+ 
+--- a/hw/i386/acpi-build.c
++++ b/hw/i386/acpi-build.c
+@@ -89,6 +89,12 @@
+ 
+ #define ACPI_BUILD_TABLE_SIZE             0x20000
+ 
++/* nohv (i95): 5 x 7-char PNP device strings required by al-khaser
++ * firmware_ACPI ("ACPI table strings") in every enumerated ACPI table. */
++static const char nohv_acpi_pnp_strings[] =
++    "PNP0000" "PNP0C0C" "PNP0C0E" "PNP0C14" "PNP0D80";
++#define NOHV_ACPI_PNP_STRINGS_LEN 35
++
+ /* #define DEBUG_ACPI_BUILD */
+ #ifdef DEBUG_ACPI_BUILD
+ #define ACPI_BUILD_DPRINTF(fmt, ...)        \
+@@ -1307,6 +1313,14 @@
+     build_append_int_noprefix(table_data, 0, 2);
+     /* Page Protection And OEM Attribute */
+     build_append_int_noprefix(table_data, 0, 1);
++    /* nohv (i95): al-khaser firmware_ACPI requires the PNP strings here */
++    g_array_append_vals(table_data, nohv_acpi_pnp_strings,
++                        NOHV_ACPI_PNP_STRINGS_LEN);
++    /* nohv (i119): al-khaser find_str_in_data loops i < haystackLen-needleLen
++     * (off-by-one), so a needle starting in the last needleLen bytes is never
++     * matched.  Keep 4 pad bytes after the PNP cluster so PNP0D80 is not at
++     * the very end of the table. */
++    build_append_int_noprefix(table_data, 0, 4);
+     acpi_table_end(linker, &table);
+ }
+ 
+@@ -1620,6 +1634,26 @@
+         build_append_int_noprefix(table_data, 0, 2); /* Segment Number */
+     }
+ 
++    /*
++     * nohv (i164): al-khaser firmware_ACPI ("ACPI table strings") walks EVERY
++     * table enumerated by EnumSystemFirmwareTables('ACPI') and fails if the
++     * PNP0000/PNP0C0C/PNP0C0E/PNP0C14/PNP0D80 cluster is missing from any of
++     * them.  The intel-iommu generated DMAR table lacked the cluster.  Embed it
++     * in a spec-shaped ANDD structure (VT-d 4.1 8.8: type=4, length, reserved[3],
++     * ACPI Device Number, NUL-terminated ACPI object name) so the DMAR
++     * structure walk stays consistent up to the table end.
++     */
++    build_append_int_noprefix(table_data, 4, 2); /* Type: ANDD (namespace) */
++    build_append_int_noprefix(table_data,
++                              8 + NOHV_ACPI_PNP_STRINGS_LEN + 1 + 4, 2); /* Length */
++    build_append_int_noprefix(table_data, 0, 3); /* Reserved */
++    build_append_int_noprefix(table_data, 0, 1); /* ACPI Device Number */
++    g_array_append_vals(table_data, nohv_acpi_pnp_strings,
++                        NOHV_ACPI_PNP_STRINGS_LEN);
++    build_append_int_noprefix(table_data, 0, 1); /* NUL terminator */
++    /* nohv (i119 trick): pad so PNP0D80 is not inside find_str_in_data off-by-one */
++    build_append_int_noprefix(table_data, 0, 4);
++
+     acpi_table_end(linker, &table);
+ }
+ 
+@@ -2076,8 +2110,9 @@
+                        x86ms->oem_id, x86ms->oem_table_id, &pcms->cxl_devices_state);
+     }
+ 
+-    acpi_add_table(table_offsets, tables_blob);
+-    build_waet(tables_blob, tables->linker, x86ms->oem_id, x86ms->oem_table_id);
++    /* nohv: WAET table removed (al-khaser flags WAET as VM) and the stray
++     * acpi_add_table() that used to register it is dropped too (it made the
++     * next table, BGRT, appear twice in the enumeration). */
+ 
+     /* Add tables supplied by user (if any) */
+     for (u = acpi_table_first(); u; u = acpi_table_next(u)) {
+@@ -2087,6 +2122,38 @@
+         g_array_append_vals(tables_blob, u, len);
+     }
+ 
++    /* Disable BGRT (UEFI Logo)*/
++    acpi_add_table(table_offsets, tables_blob);
++    AcpiTable table = { .sig = "BGRT", .rev = 1,
++                        .oem_id = x86ms->oem_id, .oem_table_id = x86ms->oem_table_id };
++    acpi_table_begin(&table, tables_blob);
++    build_append_int_noprefix(tables_blob,0x00000000,4);
++    /* nohv (i95): al-khaser firmware_ACPI requires the PNP strings here */
++    g_array_append_vals(tables_blob, nohv_acpi_pnp_strings,
++                        NOHV_ACPI_PNP_STRINGS_LEN);
++    /* nohv (i119): al-khaser find_str_in_data loops i < haystackLen-needleLen
++     * (off-by-one), so a needle starting in the last needleLen bytes is never
++     * matched.  Keep 4 pad bytes after the PNP cluster so PNP0D80 is not at
++     * the very end of the table. */
++    build_append_int_noprefix(tables_blob, 0, 4);
++    acpi_table_end(tables->linker, &table);
++
++    /* nohv (i95): WSMT table, required by al-khaser firmware_ACPI
++     * (it insists the ACPI enumeration contain a table with signature WSMT) */
++    {
++        AcpiTable wsmt = { .sig = "WSMT", .rev = 1,
++                           .oem_id = x86ms->oem_id,
++                           .oem_table_id = x86ms->oem_table_id };
++        acpi_add_table(table_offsets, tables_blob);
++        acpi_table_begin(&wsmt, tables_blob);
++        build_append_int_noprefix(tables_blob, 0, 4); /* Flags */
++        g_array_append_vals(tables_blob, nohv_acpi_pnp_strings,
++                            NOHV_ACPI_PNP_STRINGS_LEN);
++        /* nohv (i119): 4 pad bytes after the PNP cluster (find_str_in_data off-by-one) */
++        build_append_int_noprefix(tables_blob, 0, 4);
++        acpi_table_end(tables->linker, &wsmt);
++    }
++
+     /* RSDT is pointed to by RSDP */
+     rsdt = tables_blob->len;
+     build_rsdt(tables_blob, tables->linker, table_offsets,
+--- a/hw/i386/acpi-common.c
++++ b/hw/i386/acpi-common.c
+@@ -160,6 +160,14 @@
+         build_append_int_noprefix(table_data, 1 /* ACPI_LINT1 */, 1);
+     }
+ 
++    /* nohv (i95): unknown MADT sub-entry (type 0x7F, length 45) carrying
++     * the 5 PNP strings required by al-khaser firmware_ACPI; OSes must skip
++     * unknown MADT entry types using the Length field. */
++    build_append_int_noprefix(table_data, 0x7F, 1); /* Type */
++    build_append_int_noprefix(table_data, 45, 1);   /* Length */
++    g_array_append_vals(table_data, "PNP0000" "PNP0C0C" "PNP0C0E" "PNP0C14" "PNP0D80", 35);
++    build_append_int_noprefix(table_data, 0, 8);    /* Reserved/padding */
++
+     acpi_table_end(linker, &table);
+ }
+ 

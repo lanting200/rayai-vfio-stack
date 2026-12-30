@@ -1,0 +1,52 @@
+--- a/target/i386/kvm/kvm.c
++++ b/target/i386/kvm/kvm.c
+@@ -2662,6 +2662,24 @@
+     return true;
+ }
+ 
++static bool kvm_rdmsr_platform_id(X86CPU *cpu,
++                                  uint32_t msr,
++                                  uint64_t *val)
++{
++    /*
++     * IA32_PLATFORM_ID (MSR 0x17) bits 52:50 hold the platform ID.
++     * KVM's kvm_get_msr_common() returns 0 for this MSR, which CPU-Z
++     * decodes as platform ID 0 (empty socket name and generic
++     * "Intel Core" name).  Advertise platform ID 1 (Socket 1150 LGA)
++     * to match the Broadwell-C i7-5775C identity.  This is a
++     * read-only MSR: only reads are filtered, writes keep KVM's
++     * default #GP behavior.
++     */
++    *val = 0x0004000000000000ULL;
++
++    return true;
++}
++
+ static bool kvm_rdmsr_rapl_power_unit(X86CPU *cpu,
+                                       uint32_t msr,
+                                       uint64_t *val)
+@@ -3209,6 +3227,14 @@
+                      strerror(-ret));
+         exit(1);
+     }
++
++    ret = kvm_filter_msr(s, MSR_IA32_PLATFORM_ID,
++                         kvm_rdmsr_platform_id, NULL);
++    if (ret < 0) {
++        error_report("Could not install MSR_IA32_PLATFORM_ID handler: %s",
++                     strerror(-ret));
++        exit(1);
++    }
+ 
+     return 0;
+ }
+--- a/target/i386/cpu.h
++++ b/target/i386/cpu.h
+@@ -382,6 +382,7 @@
+ #define MCM_ADDR_GENERIC 7      /* generic */
+ 
+ #define MSR_IA32_TSC                    0x10
++#define MSR_IA32_PLATFORM_ID            0x17
+ #define MSR_IA32_APICBASE               0x1b
+ #define MSR_IA32_APICBASE_BSP           (1<<8)
+ #define MSR_IA32_APICBASE_ENABLE        (1<<11)

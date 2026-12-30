@@ -1,0 +1,65 @@
+--- a/hw/acpi/aml-build.c
++++ b/hw/acpi/aml-build.c
+@@ -1150,6 +1150,17 @@
+     return var;
+ }
+ 
++/* i96: ACPI 1.0b: 16.2.5.2 Named Objects Encoding: DefThermalZone (ExtOp 0x5B 0x85) */
++Aml *aml_thermal_zone(const char *name_format, ...)
++{
++    va_list ap;
++    Aml *var = aml_bundle(0x85 /* ThermalZoneOp */, AML_EXT_PACKAGE);
++    va_start(ap, name_format);
++    build_append_namestringv(var->buf, name_format, ap);
++    va_end(ap);
++    return var;
++}
++
+ /* ACPI 1.0b: 6.4.1 ASL Macros for Resource Descriptors */
+ Aml *aml_resource_template(void)
+ {
+--- a/hw/i386/acpi-build.c
++++ b/hw/i386/acpi-build.c
+@@ -1276,6 +1276,32 @@
+         aml_append(dsdt, scope);
+     }
+ 
++    /* i96: ACPI thermal zone so Windows exposes MSAcpi_ThermalZoneTemperature
++     * and Thermal Zone Information perf counters */
++    {
++        Aml *tz_scope = aml_scope("\\_TZ");
++        Aml *tz = aml_thermal_zone("TZ00");
++
++        method = aml_method("_TMP", 0, AML_SERIALIZED);
++        aml_append(method, aml_return(aml_int(3000))); /* 300.0 K = 26.85 C */
++        aml_append(tz, method);
++
++        method = aml_method("_CRT", 0, AML_SERIALIZED);
++        aml_append(method, aml_return(aml_int(3732))); /* 373.2 K = 100.0 C */
++        aml_append(tz, method);
++
++        method = aml_method("_PSV", 0, AML_SERIALIZED);
++        aml_append(method, aml_return(aml_int(3532))); /* 353.2 K = 80.0 C */
++        aml_append(tz, method);
++
++        method = aml_method("_SCP", 0, AML_SERIALIZED);
++        aml_append(method, aml_return(aml_int(10)));   /* 1.0 s sampling */
++        aml_append(tz, method);
++
++        aml_append(tz_scope, tz);
++        aml_append(dsdt, tz_scope);
++    }
++
+     /* copy AML table into ACPI tables blob and patch header there */
+     g_array_append_vals(table_data, dsdt->buf->data, dsdt->buf->len);
+     acpi_table_end(linker, &table);
+--- a/include/hw/acpi/aml-build.h
++++ b/include/hw/acpi/aml-build.h
+@@ -388,6 +388,7 @@
+ /* Block AML object primitives */
+ Aml *aml_scope(const char *name_format, ...) G_GNUC_PRINTF(1, 2);
+ Aml *aml_device(const char *name_format, ...) G_GNUC_PRINTF(1, 2);
++Aml *aml_thermal_zone(const char *name_format, ...) G_GNUC_PRINTF(1, 2); /* i96 */
+ Aml *aml_method(const char *name, int arg_count, AmlSerializeFlag sflag);
+ Aml *aml_if(Aml *predicate);
+ Aml *aml_else(void);

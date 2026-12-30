@@ -1,0 +1,30 @@
+--- a/scripts/Makefile.modpost
++++ b/scripts/Makefile.modpost
+@@ -103,6 +103,7 @@
+ 
+ ifeq ($(wildcard vmlinux.o),)
+ missing-input := vmlinux.o
++modpost-args += -i $(objtree)/vmlinux-only.symvers
+ output-symdump := modules-only.symvers
+ else
+ modpost-args += vmlinux.o
+--- a/Makefile
++++ b/Makefile
+@@ -2068,7 +2068,7 @@
+ # This is solely useful to speed up test compiles.
+ modules: modpost
+ ifneq ($(KBUILD_MODPOST_NOFINAL),1)
+-	$(Q)$(MAKE) -f $(srctree)/scripts/Makefile.modfinal
++	$(Q)$(MAKE) -f $(srctree)/scripts/Makefile.modfinal KBUILD_BUILTIN=
+ endif
+ 
+ PHONY += modules_check
+@@ -2119,7 +2119,7 @@
+ 	$(Q){ $(foreach m, $(single-ko), echo $(m:%.ko=%.o);) } > modules.order
+ 	$(Q)$(MAKE) -f $(srctree)/scripts/Makefile.modpost
+ ifneq ($(KBUILD_MODPOST_NOFINAL),1)
+-	$(Q)$(MAKE) -f $(srctree)/scripts/Makefile.modfinal
++	$(Q)$(MAKE) -f $(srctree)/scripts/Makefile.modfinal KBUILD_BUILTIN=
+ endif
+ 	$(Q)rm -f modules.order
+ 

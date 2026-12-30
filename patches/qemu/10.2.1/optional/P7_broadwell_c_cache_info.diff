@@ -1,0 +1,77 @@
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -809,6 +809,66 @@
+     },
+ };
+ 
++/*
++ * Broadwell-C (i7-5775C, family 6 model 0x3D) cache topology:
++ * 4 x 32KB 8-way L1D/L1I, 256KB 8-way L2 per core, 6MB 12-way
++ * shared L3.  QEMU's legacy_intel_cache_info advertises 4MB
++ * 16-way L2 and 16MB 16-way L3, which disagrees with the
++ * i7-5775C identity used by SMBIOS/CPUID brand.
++ */
++static const CPUCaches broadwell_cache_info = {
++    .l1d_cache = &(CPUCacheInfo) {
++        .type = DATA_CACHE,
++        .level = 1,
++        .size = 32 * KiB,
++        .self_init = 1,
++        .line_size = 64,
++        .associativity = 8,
++        .sets = 64,
++        .partitions = 1,
++        .no_invd_sharing = true,
++        .share_level = CPU_TOPOLOGY_LEVEL_CORE,
++    },
++    .l1i_cache = &(CPUCacheInfo) {
++        .type = INSTRUCTION_CACHE,
++        .level = 1,
++        .size = 32 * KiB,
++        .self_init = 1,
++        .line_size = 64,
++        .associativity = 8,
++        .sets = 64,
++        .partitions = 1,
++        .no_invd_sharing = true,
++        .share_level = CPU_TOPOLOGY_LEVEL_CORE,
++    },
++    .l2_cache = &(CPUCacheInfo) {
++        .type = UNIFIED_CACHE,
++        .level = 2,
++        .size = 256 * KiB,
++        .self_init = 1,
++        .line_size = 64,
++        .associativity = 8,
++        .sets = 512,
++        .partitions = 1,
++        .no_invd_sharing = true,
++        .share_level = CPU_TOPOLOGY_LEVEL_CORE,
++    },
++    .l3_cache = &(CPUCacheInfo) {
++        .type = UNIFIED_CACHE,
++        .level = 3,
++        .size = 6 * MiB,
++        .line_size = 64,
++        .associativity = 12,
++        .sets = 8192,
++        .partitions = 1,
++        .lines_per_tag = 1,
++        .self_init = true,
++        .inclusive = true,
++        .complex_indexing = true,
++        .share_level = CPU_TOPOLOGY_LEVEL_DIE,
++    },
++};
++
+ /* TLB definitions: */
+ 
+ #define L1_DTLB_2M_ASSOC       1
+@@ -4244,6 +4304,7 @@
+         .features[FEAT_VMX_VMFUNC] = MSR_VMX_VMFUNC_EPT_SWITCHING,
+         .xlevel = 0x80000008,
+         .model_id = "Intel Core Processor (Broadwell)",
++        .cache_info = &broadwell_cache_info,
+         .versions = (X86CPUVersionDefinition[]) {
+             { .version = 1 },
+             {

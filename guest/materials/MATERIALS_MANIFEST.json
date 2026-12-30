@@ -1,0 +1,97 @@
+{
+  "intent_id": 573,
+  "parent_fact": 572,
+  "generated_at_utc": "2026-12-26T03:45:00Z",
+  "boundary": "host-side read-only; materials downloaded+verified only; no guest write, no config change, no script executed",
+  "wsl_target_guest": "Windows 11 Pro 10.0.26300 (26H2, UBR 10251), build 26300",
+  "materials_dir": "/var/lib/rayai/data/tasks/10/i540-materials/",
+  "materials": [
+    {
+      "name": "wsl.3.0.5.0.x64.msi",
+      "role": "recommended primary: WSL 3.0.5 full offline installer (embedded MSIX + WSL2 kernel)",
+      "url": "https://github.com/microsoft/WSL/releases/download/3.0.5/wsl.3.0.5.0.x64.msi",
+      "size_bytes": 367788032,
+      "sha256": "2313efc5873e3f8552f42e77f950fabd913c0289078fa89d2100f3421a525eaa",
+      "cross_check": "github release API asset digest sha256 equal (tag 3.0.5, published 2026-11-03)",
+      "silent_install": "msiexec.exe /i wsl.3.0.5.0.x64.msi /qn /norestart /l*v wsl305_msi.log",
+      "product_code": "{8ACC61B3-7BB9-4E69-9382-B0F4AA8F2677}",
+      "product_version": "3.0.5.0",
+      "uninstall": "msiexec.exe /x {8ACC61B3-7BB9-4E69-9382-B0F4AA8F2677} /qn /norestart"
+    },
+    {
+      "name": "ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz",
+      "role": "Ubuntu 24.04 LTS (noble) WSL rootfs for wsl --import / --install --from-file",
+      "url": "https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz",
+      "size_bytes": 356739129,
+      "sha256": "8251e27ffff381a4af5f41dcb94d867de3e0d9774a9241908ab34555d99315ea",
+      "cross_check": "cloud-images.ubuntu.com noble/current/SHA256SUMS equal; gzip tar, 49038 entries, Ubuntu 24.04 LTS",
+      "format": "gzip-compressed GNU tar rootfs (NOT raw ext4, NOT vhd); no conversion needed: WSL bsdtar 3.7.7/libarchive 3.7.7 auto-detects gzip"
+    },
+    {
+      "name": "cpu-z_2.12-en.zip",
+      "role": "CPU-Z 2.12 portable (cpuz_x64.exe / cpuz_x32.exe / cpuz.ini / cpuz_readme.txt)",
+      "url": "https://download.cpuid.com/cpu-z/cpu-z_2.12-en.zip",
+      "size_bytes": 3683525,
+      "sha256": "d90f51777a346b70e128e2d7e2e749589df312b0f13f1ca6da98e0209106b9dc",
+      "cross_check": "official HTTPS content-length 3683525; unzip -tq OK",
+      "capture": "cpuz_x64.exe -txt=cpuz_report.txt (ghost mode, file written next to exe); -html=report.html; -bench; set CheckUpdates=0 in cpuz.ini for offline"
+    },
+    {
+      "name": "Coreinfo.zip",
+      "role": "Sysinternals Coreinfo (Coreinfo64.exe 517408B, Coreinfo.exe, CoreinfoEx*, Eula.txt)",
+      "url": "https://download.sysinternals.com/files/Coreinfo.zip",
+      "size_bytes": 3182276,
+      "sha256": "da7d48956d66cfc2ac3766c30e7f46209cdc5824eb25b1bbd4cb10f124b2d7a4",
+      "md5_content_header": "7d431b2503cb1c5c51608c57214d5b2f (azure Content-MD5 fUMbJQPLHFxRYIxXIU1bLw==)",
+      "cross_check": "azure response Content-MD5 equals computed md5; unzip -tq OK",
+      "capture": "Coreinfo64.exe -accepteula -nobanner -v > coreinfo_vmx.txt ; -v needs admin on Intel; run before Windows hypervisor is active"
+    },
+    {
+      "name": "wsl_update_x64.msi",
+      "role": "fallback/legacy: inbox WSL WSL2 kernel update MSI 5.10.16 (copied from i551, re-verified)",
+      "url": "https://wslstorestorage.blob.core.windows.net/wslblob/wsl_update_x64.msi",
+      "url_via": "https://aka.ms/wsl2kernel -> learn.microsoft.com/windows/wsl/install-manual#step-4",
+      "size_bytes": 17104896,
+      "sha256": "4d09c776c8d45f70a202281d18e19be1118f53159b0c217a5274a31ce18525fe",
+      "md5_content_header": "655e917f1182d65ae42a70eadaed8b88 (azure Content-MD5 ZV6RfxGC1lrkKnDq2u2LiA==)",
+      "product_version": "5.10.16",
+      "product_code": "{36EF257E-21D5-44F7-8451-07923A8C465E}"
+    }
+  ],
+  "offline_install_steps": {
+    "phase_prep": [
+      "DISM /Online /Enable-Feature /FeatureName:VirtualMachinePlatform /All /NoRestart",
+      "optional B-plan: DISM /Online /Enable-Feature /FeatureName:Microsoft-Hyper-V-All /All /NoRestart",
+      "bcdedit /set hypervisorlaunchtype Auto (was NOT_SET = default Auto)",
+      "msiexec.exe /i wsl.3.0.5.0.x64.msi /qn /norestart /l*v wsl305_msi.log"
+    ],
+    "restart": "operator re-launches the guest OS once (hypervisor starts)",
+    "phase_post": [
+      "verify services WSLService, vfpext, HNS, vmcompute",
+      "wsl --version / wsl --status",
+      "wsl --install --from-file <rootfs.tar.gz> --name Ubuntu-24.04 --location C:\\WSL\\Ubuntu-24.04 --version 2 --no-launch (fallback: wsl --import Ubuntu-24.04 C:\\WSL\\Ubuntu-24.04 <rootfs.tar.gz> --version 2)",
+      "wsl -d Ubuntu-24.04 -- uname -a ; wsl -d Ubuntu-24.04 -- sh -c 'echo WSL2_OK; nproc; grep -m1 -o vmx /proc/cpuinfo'"
+    ]
+  },
+  "delivery": {
+    "recommended": "host: python3 -m http.server 8123 --bind 127.0.0.1; guest: curl.exe http://10.0.2.2:8123/<file> (QEMU SLIRP host alias 10.0.2.2 -> host loopback; current VM cmdline has -netdev user,id=net0)",
+    "alternative": "WinRM evil-winrm 127.0.0.1:5985 (hostfwd 5985 was runtime-added via QEMU monitor, must be re-added after guest OS relaunch); large files not suitable over WinRM base64",
+    "not_exposed_publicly": true
+  },
+  "scripts_draft": [
+    "00_host_serve_materials.sh",
+    "01_guest_fetch_materials.ps1",
+    "02_guest_install_wsl_offline.ps1",
+    "03_guest_verify_vmx_tools.ps1",
+    "04_guest_verify_hyperv_nested.ps1",
+    "winrm_run_draft.sh",
+    "verify_local_materials.sh"
+  ],
+  "evidence_dir": "evidence/",
+  "ordering_note": "capture VMX evidence (CPU-Z/Coreinfo -v/systeminfo) BEFORE enabling Hyper-V/VirtualMachinePlatform; after the Windows hypervisor is active the L1 root partition sees Hypervisor=present and no VMX",
+  "unverified": [
+    "QEMU SLIRP 10.0.2.2->host loopback download channel not tested from guest in this intent (no guest writes allowed)",
+    "actual wsl --install --from-file behavior on build 26300 not tested",
+    "MSI Authenticode chain not verified with osslsigncode (only signature stream presence confirmed)"
+  ]
+}

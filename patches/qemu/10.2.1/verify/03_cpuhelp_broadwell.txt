@@ -1,0 +1,2 @@
+  Broadwell-noTSX       (alias of Broadwell-v2)
+  Broadwell-v2          Intel Core Processor (Broadwell, no TSX)

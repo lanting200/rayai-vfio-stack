@@ -1,0 +1,11 @@
+--- a/arch/x86/kvm/x86.c
++++ b/arch/x86/kvm/x86.c
+@@ -2362,7 +2362,7 @@
+ #define NOHV_REWIND_P_LO     100ULL
+ #define NOHV_REWIND_P_HI     1500ULL
+ #define NOHV_REWIND_FALLBACK 150ULL
+-#define NOHV_REWIND_X_MAX    500ULL
++#define NOHV_REWIND_X_MAX    150ULL
+ 
+ static bool nohv_rewind_adaptive = true;
+ module_param(nohv_rewind_adaptive, bool, 0644);

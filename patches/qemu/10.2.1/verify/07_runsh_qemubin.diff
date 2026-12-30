@@ -1,0 +1,23 @@
+--- /var/lib/rayai/data/tasks/10/i1815/drafts/run.sh.w1r2_a1	2026-12-28 13:59:13.673073523 +0800
++++ private/run.sh.w1_qemubin	2026-12-28 14:00:28.060534386 +0800
+@@ -27,6 +27,9 @@
+ [[ $(cat /sys/bus/pci/devices/0000:03:00.0/device) == 0x2184 ]]
+ sha256sum -c --quiet baseline/original.sha256
+ for f in qmp.sock swtpm.sock qemu.pid; do [[ ! -e "$f" ]] || { echo "Inspect stale $f first"; exit 1; }; done
++# i1814 P2: set -u early defaults for the QEMU_BIN guard below (same values as later assignment)
++QEMU_BIN="${QEMU_BIN:-/var/lib/rayai/data/tasks/10/i1814/private/qemu-system-x86_64}"
++QEMU_BIN_SHA256="${QEMU_BIN_SHA256:-1007a4169a062f8446aa4b2a8787cbdacc3edc3319220ef3baae75c05cd2dcc3}"
+ # i1815: QEMU_BIN fail-closed（占位未回填 / 缺失 / sha 不符 → 不启 swtpm/qemu）
+ [[ -x "$QEMU_BIN" && "$QEMU_BIN" != __PENDING_I1814_* ]] || { echo "QEMU_BIN placeholder/missing: $QEMU_BIN (待 i1814 fact 回填私有 QEMU 10.2.1 路径)" >&2; exit 1; }
+ [[ "$QEMU_BIN_SHA256" != __PENDING_I1814_* && "$QEMU_BIN_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "QEMU_BIN_SHA256 placeholder/invalid: $QEMU_BIN_SHA256 (待 i1814 fact 回填)" >&2; exit 1; }
+@@ -62,8 +65,8 @@
+ #   SMBIOS blob 优先时源 SMBIOS 段 inert；ACPI 段 + VEN_1B36 + CPUID.6 由本二进制生效。
+ #   PLACEHOLDER（待 i1814 fact 回填私有 QEMU 二进制绝对路径 + sha256；不得硬写 stock /usr/bin/qemu）。
+ # ------------------------------------------------------------
+-QEMU_BIN="${QEMU_BIN:-__PENDING_I1814_PRIVATE_QEMU_BIN__}"
+-QEMU_BIN_SHA256="${QEMU_BIN_SHA256:-__PENDING_I1814_PRIVATE_QEMU_SHA256__}"
++QEMU_BIN="${QEMU_BIN:-/var/lib/rayai/data/tasks/10/i1814/private/qemu-system-x86_64}"
++QEMU_BIN_SHA256="${QEMU_BIN_SHA256:-1007a4169a062f8446aa4b2a8787cbdacc3edc3319220ef3baae75c05cd2dcc3}"
+ 
+ # ------------------------------------------------------------
+ # SMBIOS 全套（D1）— 逐字段可达性/缺口见 drafts/smbios_params_table.md

@@ -1,0 +1,11 @@
+*.qcow2
+*.iso
+*.msi
+*.tar.gz
+*.log
+__pycache__/
+*.pyc
+qmp.sock
+swtpm.sock
+qemu.pid
+GUARD_WINDOW_OPEN
