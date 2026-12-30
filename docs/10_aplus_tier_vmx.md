@@ -68,3 +68,25 @@ detected = (ret==0 || ret==1 || exception);
 - 备注：hostfwd 的 RDP(33389)/WinRM(45987) 仍只绑定 `127.0.0.1`，不受影响。
 - 若后续想让 A/B 两档共享这次网络修复，在各自 run.sh 上做同样一行替换即可
   （`configs/run_a_westmere_type7.sh`/`run_b_nested.sh` 作为历史验收原件保留未改）。
+
+
+## 5. 资源分配（36 vCPU / 54 GiB，给客机 ~90%）
+
+宿主 E5-2673 v4：40 逻辑处理器（20C×2T，单 NUMA）、63,098 MiB 内存、governor=performance。
+调整（`configs/run_aplus_westmere_vmx_36c54g.sh`，sha256 `9de969f1…`）：
+
+```
+-smp 36,sockets=1,cores=18,threads=2 -m 54G
+```
+
+| 资源 | 客机（Win11） | 宿主机 Linux | 实测 |
+|---|---|---|---|
+| CPU | 36 线程（18C×2T）≈ **90%** | 留 2C/4T（≈10%） | 客机 `Win32_ComputerSystem.NumberOfLogicalProcessors=36`、`NumberOfCores=18` |
+| 内存 | **54 GiB** ≈ 88% | 留 ~7.6 GiB（Linux 常驻 ~2.4 GiB） | 客机 `TotalVisibleMemorySize=54 GiB`（空闲 49.9 GiB） |
+| 电源 | `powercfg /setactive SCHEME_MIN`（高性能） | governor=performance | 客机已切高性能 |
+
+- 该档下 CPUID 仍为 A+：`leaf1 EAX=000206c2 ECX=03ba2223`（VMX=1 hypervisor=0）、
+  `VirtualizationFirmwareEnabled=True`/`VMMonitorModeExtensions=True`。
+- 网络保持修复：ping 223.5.5.5 11ms、HTTPS baidu 200。
+- 调参建议：若还嫌卡可升到 `-smp 38,...,cores=19,threads=2`（留 2 线程给宿主机）或
+  提高到 `-m 56G`；宿主机 Linux 当前负载很低，4 线程 / 7 GiB 足够维持 SSH、ARX、frpc 等服务。
