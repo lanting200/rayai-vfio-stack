@@ -1,0 +1,13 @@
+method=way_a_guest_copyfromscreen
+mode=guest_scheduled_task_rayai_i3078_shot (pid=6592 sess=1, user=DESKTOP-7K2M4Q\rayai)
+captured_at=2026-12-30T17:54:36+08:00
+screen=1280x800
+label=i3078_shot
+report_json=ul_report_i3078_shot.json
+report_md=ul_report_i3078_shot.md
+total=91.20
+grade=S
+round=4_of_4
+qemu_pid=3007250
+qemu_exe_sha256=0cbd02babb83cc4674e6adcfe27fd0c16d24a3da15eba8d5bf3031f2ed950c0c
+source_evidence=08b_read_shot.out;08d_shot_report.out;win/ul_report_i3078_shot.json

@@ -1,0 +1,132 @@
+--- a/arch/x86/kvm/x86.c
++++ b/arch/x86/kvm/x86.c
+@@ -2390,7 +2390,20 @@
+ 		 * decrement without touching perf.
+ 		 */
+ 		if (!pmu_read) {
+-			pmc->counter -= 1400;
++			/*
++			 * nohv (i3123): the guest-visible fixed counter is
++			 * (counter + emulated + perf) & 48-bit mask.  The
++			 * blind -1400 per CPUID pushes a small visible value
++			 * (first run after perf_event creation) below zero,
++			 * which the mask turns into 2^48 - k and collapses
++			 * the r0 PMU probes (p7/p8/root_freeze).  Spend the
++			 * rewind from the per-counter visible budget captured
++			 * at the last sampled value instead.
++			 */
++			if (pmc->nohv_rewind_budget >= 1400ULL) {
++				pmc->counter -= 1400;
++				pmc->nohv_rewind_budget -= 1400;
++			}
+ 			continue;
+ 		}
+ 		cur = pmc_read_counter(pmc);
+@@ -2406,9 +2419,16 @@
+ 			}
+ 			if (x > NOHV_REWIND_X_MAX)
+ 				x = NOHV_REWIND_X_MAX;
++			/* nohv (i3123): never rewind the visible value below 0 */
++			if (x > lr)
++				x = lr;
+ 			pmc->counter += (s64)(lr - x - cur);
++			pmc->nohv_rewind_budget = lr - x;
+ 		} else {
+-			pmc->counter -= 1400;
++			if (pmc->nohv_rewind_budget >= 1400ULL) {
++				pmc->counter -= 1400;
++				pmc->nohv_rewind_budget -= 1400;
++			}
+ 		}
+ 	}
+ }
+--- a/arch/x86/kvm/pmu.c
++++ b/arch/x86/kvm/pmu.c
+@@ -395,6 +395,7 @@
+ 	pmc->emulated_counter = 0;
+ 	pmc->counter += val - pmc_read_counter(pmc);
+ 	pmc->counter &= pmc_bitmask(pmc);
++	pmc->nohv_rewind_budget = 0;
+ 	pmc_update_sample_period(pmc);
+ }
+ EXPORT_SYMBOL_FOR_KVM_INTERNAL(pmc_write_counter);
+@@ -932,6 +933,7 @@
+ 		pmc_stop_counter(pmc);
+ 		pmc->counter = 0;
+ 		pmc->emulated_counter = 0;
++		pmc->nohv_rewind_budget = 0;
+ 
+ 		if (pmc_is_gp(pmc)) {
+ 			pmc->eventsel = 0;
+--- a/arch/x86/include/asm/kvm_host.h
++++ b/arch/x86/include/asm/kvm_host.h
+@@ -539,6 +539,8 @@
+ 	 * processed, i.e. haven't undergone overflow detection.
+ 	 */
+ 	u64 emulated_counter;
++	/* nohv (i3123): remaining guest-visible value available to the CPUID rewind */
++	u64 nohv_rewind_budget;
+ 	u64 eventsel;
+ 	u64 eventsel_hw;
+ 	struct perf_event *perf_event;
+--- a/arch/x86/kvm/vmx/vmx.c	2026-12-30 19:55:25.494400412 +0800
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-30 19:55:49.067873942 +0800
+@@ -6442,6 +6442,7 @@
+ 	u32 ccnt = vmx->nohv_cpuid_cnt;
+ 	u32 cpu = raw_smp_processor_id();
+ 	bool skip = false;
++	bool migrated = false;
+ 
+ 	vcpu->arch.nohv_cpuid_seen = 0;
+ 	vmx->nohv_cpuid_cnt = 0;
+@@ -6460,8 +6461,19 @@
+ 	if (rdtscp_path) {
+ 		if (ccnt >= 16)
+ 			skip = true;
++		/*
++		 * nohv (i3126 P2): a cross-pCPU migration is no longer a
++		 * "return raw TSC" skip.  Returning real TSC on migration
++		 * leaked the whole accumulated clamp lag as one jump into
++		 * RDTSCP spin loops (ul_detect r0_hw_timers_pm_hpet
++		 * raw_leak: hpet_khz 2,585,656 = 1.126x real TSC) and into
++		 * microarch_tlb_rsb (tlb_hit/rsb_post 10k-26k vs normal 200).
++		 * Handle it below by continuing the synthetic anchor with the
++		 * same rule caps (the RDTSC path has always folded the tiny
++		 * cross-core delta into the clamp).
++		 */
+ 		if (prev_real && cpu != vmx->nohv_clamp_cpu)
+-			skip = true;
++			migrated = true;
+ 	}
+ 	vmx->nohv_clamp_cpu = cpu;
+ 	if (prev_real && real > prev_real && diff < 120000ULL && !skip) {
+@@ -6503,6 +6515,29 @@
+ 		out = vcpu->arch.nohv_last_pmu_val + step;
+ 		vmx->nohv_prev_diff = diff;
+ 		vmx->nohv_prev_valid = 1;
++	} else if (migrated && !skip && prev_real &&
++		   !(real > prev_real && diff >= 120000ULL)) {
++		/*
++		 * nohv (i3126 P2): RDTSCP exit after a cross-pCPU migration.
++		 * Keep the synthetic timeline: advance by min(diff, cap) with
++		 * the same caps as rules 1+2/4, never by the raw TSC.  A
++		 * negative cross-core skew (real <= prev_real) advances by
++		 * the cap instead of wrapping.  A real long gap (diff >= gate,
++		 * e.g. 100ms sleep probes kuser_clock_audit) still returns the
++		 * raw TSC through the branch below.
++		 */
++		u64 cap;
++
++		if (cseen || !vmx->nohv_prev_valid)
++			cap = 500ULL * (cseen && ccnt ? (u64)ccnt : 1ULL);
++		else
++			cap = 200ULL;
++		if (cap > 5000ULL)
++			cap = 5000ULL;
++		step = (real > prev_real && diff < cap) ? diff : cap;
++		out = vcpu->arch.nohv_last_pmu_val + step;
++		vmx->nohv_prev_diff = real > prev_real ? diff : 0;
++		vmx->nohv_prev_valid = 1;
+ 	} else {
+ 		out = real;
+ 		vmx->nohv_prev_diff = 0;

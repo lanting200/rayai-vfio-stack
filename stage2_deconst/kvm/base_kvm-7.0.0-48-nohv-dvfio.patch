@@ -1,0 +1,872 @@
+--- a/arch/x86/kvm/vmx/vmx.c
++++ b/arch/x86/kvm/vmx/vmx.c
+@@ -21,6 +21,7 @@
+ #include <linux/module.h>
+ #include <linux/moduleparam.h>
+ #include <linux/mod_devicetable.h>
++#include <linux/math64.h>
+ #include <linux/mm.h>
+ #include <linux/objtool.h>
+ #include <linux/sched.h>
+@@ -153,6 +154,25 @@
+ 
+ module_param(enable_mediated_pmu, bool, 0444);
+ 
++/*
++ * nohv: anti-detection patch set ported from the 3.10 host kernel.
++ *  - nohv_tf_dbfix: queue #DB right after emulated RDTSC/CPUID when TF
++ *  - nohv_desc_trap: force SECONDARY_EXEC_DESC (descriptor-table exiting)
++ *  - nohv_locky_*: sequence-aware RDTSC step policy (i112)
++ */
++static int nohv_desc_trap;
++module_param(nohv_desc_trap, int, 0644);
++static int nohv_tf_dbfix;
++module_param(nohv_tf_dbfix, int, 0644);
++static unsigned long long nohv_locky_B = 3000;
++module_param(nohv_locky_B, ullong, 0644);
++static unsigned long long nohv_locky_SLOPE = 1500;
++module_param(nohv_locky_SLOPE, ullong, 0644);
++static unsigned long long nohv_locky_MIN = 6000;
++module_param(nohv_locky_MIN, ullong, 0644);
++static unsigned long long nohv_locky_FLOOR = 5000;
++module_param(nohv_locky_FLOOR, ullong, 0644);
++
+ #define KVM_VM_CR0_ALWAYS_OFF (X86_CR0_NW | X86_CR0_CD)
+ #define KVM_VM_CR0_ALWAYS_ON_UNRESTRICTED_GUEST X86_CR0_NE
+ #define KVM_VM_CR0_ALWAYS_ON				\
+@@ -3687,6 +3707,8 @@
+ 			secondary_exec_controls_clearbit(vmx, SECONDARY_EXEC_DESC);
+ 		}
+ 	}
++	if (nohv_desc_trap)
++		secondary_exec_controls_setbit(vmx, SECONDARY_EXEC_DESC); /* nohv (i44) */
+ 
+ 	vcpu->arch.cr4 = cr4;
+ 	kvm_register_mark_available(vcpu, VCPU_EXREG_CR4);
+@@ -4374,6 +4396,9 @@
+ 	vmx_disable_intercept_for_msr(vcpu, MSR_IA32_SYSENTER_CS, MSR_TYPE_RW);
+ 	vmx_disable_intercept_for_msr(vcpu, MSR_IA32_SYSENTER_ESP, MSR_TYPE_RW);
+ 	vmx_disable_intercept_for_msr(vcpu, MSR_IA32_SYSENTER_EIP, MSR_TYPE_RW);
++	/* nohv (i171): 0x34 MSR_SMI_COUNT native read passthrough (host value);
++	 * writes stay intercepted -> #GP. */
++	vmx_disable_intercept_for_msr(vcpu, MSR_SMI_COUNT, MSR_TYPE_R);
+ 	if (kvm_cstate_in_guest(vcpu->kvm)) {
+ 		vmx_disable_intercept_for_msr(vcpu, MSR_CORE_C1_RES, MSR_TYPE_R);
+ 		vmx_disable_intercept_for_msr(vcpu, MSR_CORE_C3_RESIDENCY, MSR_TYPE_R);
+@@ -4749,6 +4774,8 @@
+ 				CPU_BASED_MONITOR_EXITING);
+ 	if (kvm_hlt_in_guest(vmx->vcpu.kvm))
+ 		exec_control &= ~CPU_BASED_HLT_EXITING;
++	/* nohv: always trap RDTSC/RDTSCP (clamped in nohv_handle_rdtsc/rdtscp) */
++	exec_control |= CPU_BASED_RDTSC_EXITING;
+ 	return exec_control;
+ }
+ 
+@@ -4865,6 +4892,8 @@
+ 	/* SECONDARY_EXEC_DESC is enabled/disabled on writes to CR4.UMIP,
+ 	 * in vmx_set_cr4.  */
+ 	exec_control &= ~SECONDARY_EXEC_DESC;
++	if (nohv_desc_trap)
++		exec_control |= SECONDARY_EXEC_DESC; /* nohv (i44) */
+ 
+ 	/* SECONDARY_EXEC_SHADOW_VMCS is enabled when L1 executes VMPTRLD
+ 	   (handle_vmptrld).
+@@ -5735,7 +5764,7 @@
+ 	 */
+ 	BUILD_BUG_ON(KVM_POSSIBLE_CR4_GUEST_BITS & X86_CR4_UMIP);
+ 
+-	WARN_ON_ONCE(!kvm_is_cr4_bit_set(vcpu, X86_CR4_UMIP));
++	WARN_ON_ONCE(!nohv_desc_trap && !kvm_is_cr4_bit_set(vcpu, X86_CR4_UMIP));
+ 	return kvm_emulate_instruction(vcpu, 0);
+ }
+ 
+@@ -6373,6 +6402,158 @@
+ 				     vmx_get_msr_imm_reg(vcpu));
+ }
+ 
++/* nohv: VMCALL must raise #UD on a bare-metal-like CPU without hypervisor */
++static int nohv_handle_vmcall(struct kvm_vcpu *vcpu)
++{
++	kvm_queue_exception(vcpu, UD_VECTOR);
++	return 1;
++}
++
++/* nohv: CPUID exit wrapper - marks nohv_cpuid_seen for the RDTSC clamp and
++ * applies the nohv_tf_dbfix single-step #DB workaround. */
++static int nohv_handle_cpuid(struct kvm_vcpu *vcpu)
++{
++	vcpu->arch.nohv_cpuid_seen = 1;
++	kvm_emulate_cpuid(vcpu);
++	if (unlikely(nohv_tf_dbfix) && (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
++		kvm_queue_exception(vcpu, DB_VECTOR);
++	return 1;
++}
++
++/* nohv (i112): sequence-aware RDTSC clamp */
++static int nohv_handle_rdtsc(struct kvm_vcpu *vcpu)
++{
++	struct vcpu_vmx *vmx = to_vmx(vcpu);
++	u64 real = kvm_read_l1_tsc(vcpu, rdtsc());
++	u64 prev_real = vcpu->arch.nohv_last_cpuid_tsc;
++	u64 diff = real - prev_real;
++	u64 out, step = 0;
++	int cseen = (int)vcpu->arch.nohv_cpuid_seen;
++
++	/*
++	 * nohv (i557): while the guest is in VMX operation (nested.vmxon, or
++	 * saved across SMM, i.e. L1 is a hypervisor or L2 is running under
++	 * it), do not apply the anti-detection clamp.  The clamp state is
++	 * per-vCPU and knows nothing about vmcs12's TSC offset, and Hyper-V
++	 * uses RDTSC for its own time base.  Deliver the raw TSC instead.
++	 *
++	 * For L1 in VMX root, kvm_read_l1_tsc() is the TSC L1 must see.  For
++	 * an L2 exit (defensive; unreachable for RDTSC once vmcs02 stops
++	 * inheriting RDTSC_EXITING), use the same combined check as the
++	 * MSR_IA32_TSC read: scaled host TSC + combined TSC offset, which
++	 * already contains vmcs12's TSC_OFFSET/TSC_MULTIPLIER.
++	 */
++	if (unlikely(vmx->nested.vmxon || vmx->nested.smm.vmxon)) {
++		if (is_guest_mode(vcpu)) {
++			u64 host_tsc = rdtsc();
++			u64 ratio = vcpu->arch.tsc_scaling_ratio;
++
++			if (ratio != kvm_caps.default_tsc_scaling_ratio)
++				host_tsc = mul_u64_u64_shr(
++					host_tsc, ratio,
++					kvm_caps.tsc_scaling_ratio_frac_bits);
++			out = host_tsc + vcpu->arch.tsc_offset;
++		} else {
++			out = real;
++		}
++		vcpu->arch.nohv_cpuid_seen = 0;
++		vmx->nohv_prev_diff = 0;
++		vmx->nohv_prev_valid = 0;
++		vcpu->arch.nohv_last_cpuid_tsc = real;
++		vcpu->arch.nohv_last_pmu_val = out;
++		kvm_rax_write(vcpu, (u32)out);
++		kvm_rdx_write(vcpu, (u32)(out >> 32));
++		skip_emulated_instruction(vcpu);
++		if (unlikely(nohv_tf_dbfix) &&
++		    (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
++			kvm_queue_exception(vcpu, DB_VECTOR);
++		return 1;
++	}
++
++	vcpu->arch.nohv_cpuid_seen = 0;
++	if (prev_real && real > prev_real && diff < 120000ULL) {
++		if (cseen || !vmx->nohv_prev_valid) {
++			/*
++			 * nohv (i112) rule 1+2: RDTSC..CPUID..RDTSC, or first
++			 * exit after a reset (pafish rdtsc_diff, timing_1).
++			 */
++			step = diff > 500ULL ? 500ULL : diff;
++		} else if (diff >= vmx->nohv_prev_diff + nohv_locky_SLOPE &&
++			   diff >= nohv_locky_MIN) {
++			/*
++			 * nohv (i112) rule 3: escalating CPUID-free interval
++			 * (CloseHandle half of the Locky sequence).
++			 */
++			step = diff > nohv_locky_B ? diff - nohv_locky_B : 1ULL;
++			if (step < nohv_locky_FLOOR)
++				step = nohv_locky_FLOOR;
++			if (step > diff)
++				step = diff;
++		} else {
++			/*
++			 * nohv (i112) rule 4: everything else keeps the old
++			 * cap behaviour (also covers the heap half H ~= A).
++			 */
++			step = diff > 200ULL ? 200ULL : diff;
++		}
++		out = vcpu->arch.nohv_last_pmu_val + step;
++		vmx->nohv_prev_diff = diff;
++		vmx->nohv_prev_valid = 1;
++	} else {
++		out = real;
++		vmx->nohv_prev_diff = 0;
++		vmx->nohv_prev_valid = 0;
++	}
++	/* nohv (i171): advance synthetic APERF/MPERF (0xE8/0xE7) in lockstep
++	 * with the clamped TSC delta delivered to the guest. */
++	if (out > vcpu->arch.nohv_last_pmu_val) {
++		u64 od = out - vcpu->arch.nohv_last_pmu_val;
++		vcpu->arch.nohv_mperf_val += od;
++		vcpu->arch.nohv_aperf_val += (od * 3ULL) / 4ULL;
++	}
++	vcpu->arch.nohv_last_pmu_val = out;
++	vcpu->arch.nohv_last_cpuid_tsc = real;
++	kvm_rax_write(vcpu, (u32)out);
++	kvm_rdx_write(vcpu, (u32)(out >> 32));
++	skip_emulated_instruction(vcpu);
++	if (unlikely(nohv_tf_dbfix) && (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
++		kvm_queue_exception(vcpu, DB_VECTOR);
++	return 1;
++}
++
++/* nohv: RDTSCP clamp; TSC_AUX comes from the guest MSR (does not clear
++ * nohv_cpuid_seen, per i112). */
++static int nohv_handle_rdtscp(struct kvm_vcpu *vcpu)
++{
++	u64 tsc = kvm_read_l1_tsc(vcpu, rdtsc());
++	u64 aux = 0;
++
++	/*
++	 * nohv (i557): if this exit came from L2 (defensive; unreachable for
++	 * RDTSCP once vmcs02 stops inheriting RDTSC_EXITING unless L1 asked
++	 * for it, in which case the exit is reflected), report the same TSC
++	 * vmcs02 would.  Note TSC_AUX has no vmcs12 field, so this fallback
++	 * keeps reading the current guest MSR; the vmcs02 fix is the real
++	 * fix for L2 RDTSCP.
++	 */
++	if (is_guest_mode(vcpu)) {
++		u64 ratio = vcpu->arch.tsc_scaling_ratio;
++
++		tsc = rdtsc();
++		if (ratio != kvm_caps.default_tsc_scaling_ratio)
++			tsc = mul_u64_u64_shr(tsc, ratio,
++					      kvm_caps.tsc_scaling_ratio_frac_bits);
++		tsc += vcpu->arch.tsc_offset;
++	}
++
++	kvm_rax_write(vcpu, (u32)tsc);
++	kvm_rdx_write(vcpu, (u32)(tsc >> 32));
++	if (__kvm_emulate_msr_read(vcpu, MSR_TSC_AUX, &aux) == 0)
++		kvm_rcx_write(vcpu, (u32)aux);
++	skip_emulated_instruction(vcpu);
++	return 1;
++}
++
+ /*
+  * The exit handlers return 1 if the exit was handled fully and guest execution
+  * may resume.  Otherwise they set the kvm_run parameter to indicate what needs
+@@ -6386,7 +6567,7 @@
+ 	[EXIT_REASON_IO_INSTRUCTION]          = handle_io,
+ 	[EXIT_REASON_CR_ACCESS]               = handle_cr,
+ 	[EXIT_REASON_DR_ACCESS]               = handle_dr,
+-	[EXIT_REASON_CPUID]                   = kvm_emulate_cpuid,
++	[EXIT_REASON_CPUID]                   = nohv_handle_cpuid,
+ 	[EXIT_REASON_MSR_READ]                = kvm_emulate_rdmsr,
+ 	[EXIT_REASON_MSR_WRITE]               = kvm_emulate_wrmsr,
+ 	[EXIT_REASON_INTERRUPT_WINDOW]        = handle_interrupt_window,
+@@ -6394,7 +6575,9 @@
+ 	[EXIT_REASON_INVD]		      = kvm_emulate_invd,
+ 	[EXIT_REASON_INVLPG]		      = handle_invlpg,
+ 	[EXIT_REASON_RDPMC]                   = kvm_emulate_rdpmc,
+-	[EXIT_REASON_VMCALL]                  = kvm_emulate_hypercall,
++	[EXIT_REASON_RDTSC]                   = nohv_handle_rdtsc,
++	[EXIT_REASON_RDTSCP]                  = nohv_handle_rdtscp,
++	[EXIT_REASON_VMCALL]                  = nohv_handle_vmcall,
+ 	[EXIT_REASON_VMCLEAR]		      = handle_vmx_instruction,
+ 	[EXIT_REASON_VMLAUNCH]		      = handle_vmx_instruction,
+ 	[EXIT_REASON_VMPTRLD]		      = handle_vmx_instruction,
+@@ -7592,6 +7775,15 @@
+ 	struct vcpu_vmx *vmx = to_vmx(vcpu);
+ 	unsigned long cr3, cr4;
+ 
++	/* nohv (i44): live toggle of descriptor-table exiting (default off) */
++	if (unlikely(vmx->nohv_desc_state != nohv_desc_trap)) {
++		if (nohv_desc_trap)
++			secondary_exec_controls_setbit(vmx, SECONDARY_EXEC_DESC);
++		else
++			secondary_exec_controls_clearbit(vmx, SECONDARY_EXEC_DESC);
++		vmx->nohv_desc_state = nohv_desc_trap;
++	}
++
+ 	/* Record the guest's net vcpu time for enforced NMI injections. */
+ 	if (unlikely(!enable_vnmi &&
+ 		     vmx->loaded_vmcs->soft_vnmi_blocked))
+@@ -7909,6 +8101,11 @@
+ 	if (is_mmio)
+ 		return MTRR_TYPE_UNCACHABLE << VMX_EPT_MT_EPTE_SHIFT;
+ 
++	/* nohv: honor guest CR0.CD with EPT even without noncoherent DMA */
++	if (kvm_read_cr0(vcpu) & X86_CR0_CD)
++		return (MTRR_TYPE_UNCACHABLE << VMX_EPT_MT_EPTE_SHIFT) |
++		       VMX_EPT_IPAT_BIT;
++
+ 	/* Force WB if ignoring guest PAT */
+ 	if (vmx_ignore_guest_pat(vcpu->kvm))
+ 		return (MTRR_TYPE_WRBACK << VMX_EPT_MT_EPTE_SHIFT) | VMX_EPT_IPAT_BIT;
+--- a/arch/x86/kvm/vmx/vmx.h
++++ b/arch/x86/kvm/vmx/vmx.h
+@@ -259,6 +259,11 @@
+ 	unsigned int ple_window;
+ 	bool ple_window_dirty;
+ 
++	/* nohv: per-vcpu anti-detection state (ported from 3.10) */
++	u64 nohv_prev_diff;
++	int nohv_prev_valid;
++	int nohv_desc_state;
++
+ 	/* Support for PML */
+ #define PML_LOG_NR_ENTRIES	512
+ 	/* PML is written backwards: this is the first entry written by the CPU */
+--- a/arch/x86/kvm/cpuid.c
++++ b/arch/x86/kvm/cpuid.c
+@@ -452,6 +452,8 @@
+ #define __kvm_cpu_cap_has(UNUSED_, f) kvm_cpu_cap_has(f)
+ 	vcpu->arch.cr4_guest_rsvd_bits = __cr4_reserved_bits(__kvm_cpu_cap_has, UNUSED_) |
+ 					 __cr4_reserved_bits(guest_cpu_cap_has, vcpu);
++	/* nohv (i416): 3.10/i44 parity - allow guest CR4.VMXE without VMX CPUID */
++	vcpu->arch.cr4_guest_rsvd_bits &= ~X86_CR4_VMXE;
+ #undef __kvm_cpu_cap_has
+ 
+ 	kvm_hv_set_cpuid(vcpu, kvm_cpuid_has_hyperv(vcpu));
+@@ -2160,6 +2162,7 @@
+ int kvm_emulate_cpuid(struct kvm_vcpu *vcpu)
+ {
+ 	u32 eax, ebx, ecx, edx;
++	int r;
+ 
+ 	if (cpuid_fault_enabled(vcpu) && !kvm_require_cpl(vcpu, 0))
+ 		return 1;
+@@ -2171,6 +2174,8 @@
+ 	kvm_rbx_write(vcpu, ebx);
+ 	kvm_rcx_write(vcpu, ecx);
+ 	kvm_rdx_write(vcpu, edx);
+-	return kvm_skip_emulated_instruction(vcpu);
++	r = kvm_skip_emulated_instruction(vcpu);
++	kvm_nohv_cpuid_rewind(vcpu);
++	return r;
+ }
+ EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_emulate_cpuid);
+--- a/arch/x86/kvm/pmu.c
++++ b/arch/x86/kvm/pmu.c
+@@ -828,10 +828,24 @@
+ 	case MSR_CORE_PERF_GLOBAL_OVF_CTRL:
+ 		msr_info->data = 0;
+ 		break;
+-	default:
+-		return kvm_pmu_call(get_msr)(vcpu, msr_info);
++	default: {
++		int r = kvm_pmu_call(get_msr)(vcpu, msr_info);
++
++		if (r)
++			return r;
++		break;
++	}
+ 	}
+ 
++	/*
++	 * nohv (i1106): match the 3.10 wrapper semantics (G5 closure) - record
++	 * every successful PMU MSR read, including GLOBAL_STATUS/GLOBAL_CTRL/
++	 * FIXED_CTR_CTRL, and arm the CPUID rewind's adaptive branch only when
++	 * the guest (not userspace) actually read a PMU MSR.
++	 */
++	vcpu->arch.nohv_last_pmu_read = msr_info->data;
++	if (!msr_info->host_initiated)
++		vcpu->arch.nohv_pmu_read = 1;
+ 	return 0;
+ }
+ 
+--- a/arch/x86/kvm/x86.c
++++ b/arch/x86/kvm/x86.c
+@@ -1093,6 +1093,11 @@
+ 
+ 	if ((cr0 ^ old_cr0) & KVM_MMU_CR0_ROLE_BITS)
+ 		kvm_mmu_reset_context(vcpu);
++
++	/* nohv: CR0.CD forces EPT UC via vmx_get_mt_mask; zap on change
++	 * (KVM_MMU_CR0_ROLE_BITS does not include CR0.CD in 7.0). */
++	if ((cr0 ^ old_cr0) & X86_CR0_CD)
++		kvm_zap_gfn_range(vcpu->kvm, 0, ~0ULL);
+ }
+ EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_post_set_cr0);
+ 
+@@ -2336,6 +2341,78 @@
+ }
+ EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_read_l1_tsc);
+ 
++/*
++ * nohv: adaptive CPUID TSC rewind - called from kvm_emulate_cpuid() so the
++ * guest-visible PMU fixed counters do not advance across CPUID (matches the
++ * RDTSC clamp view).  Ported from the 3.10 nohv patch set.
++ *
++ * i685: the rewind used to subtract a hard-coded 600 TSC ticks.  The value the
++ * guest sees is delta = Delta' - X, where Delta' is the guest-mode REF_TSC
++ * slice between the end of kvm_emulate_cpuid() and the guest's next PMU MSR
++ * read.  Delta' is microarchitectural (VM-entry + a few instructions +
++ * VM-exit) and has been measured in the range ~506..976 ticks across host /
++ * vCPU-identity states, so -600 sits in the middle of the band and delta can
++ * go negative (nohv33 timing_detected_3 FAIL, A1 identity g_t3=-25/-94).
++ * Calibrate X from the *pre-CPUID* slice P = cur - lr measured in this same
++ * call (same VM-entry/exit shape as Delta'), so the guest sees a
++ * bare-metal-like CPUID latency of ~TARGET ticks.  nohv_rewind_adaptive=0
++ * restores the legacy hard-coded -600 without a rebuild.
++ */
++#define NOHV_REWIND_TARGET   250ULL
++#define NOHV_REWIND_P_LO     100ULL
++#define NOHV_REWIND_P_HI     1500ULL
++#define NOHV_REWIND_FALLBACK 150ULL
++#define NOHV_REWIND_X_MAX    150ULL
++
++static bool nohv_rewind_adaptive = true;
++module_param(nohv_rewind_adaptive, bool, 0644);
++
++void kvm_nohv_cpuid_rewind(struct kvm_vcpu *vcpu)
++{
++	bool pmu_read = vcpu->arch.nohv_pmu_read;
++	int i;
++
++	vcpu->arch.nohv_pmu_read = 0;
++	for (i = 0; i < vcpu->arch.pmu.nr_arch_fixed_counters; i++) {
++		struct kvm_pmc *pmc = &vcpu->arch.pmu.fixed_counters[i];
++		u64 cur, lr, pre, x;
++
++		if (!pmc->perf_event)
++			continue;
++		/*
++		 * nohv (i1106): pmc_read_counter() calls
++		 * perf_event_read_value() while the fixed counter's perf event
++		 * is live, which stretches the CPUID VM-exit and can push the
++		 * following RDTSC pair past nohv_handle_rdtsc()'s 30000-tick
++		 * guard (-> out=real -> pafish force-exit traced).  Only
++		 * sample the perf counter when the guest read a PMU MSR since
++		 * the previous CPUID; otherwise keep the legacy fixed
++		 * decrement without touching perf.
++		 */
++		if (!pmu_read) {
++			pmc->counter -= 1400;
++			continue;
++		}
++		cur = pmc_read_counter(pmc);
++		lr = vcpu->arch.nohv_last_pmu_read;
++		if (lr && cur > lr && (cur - lr) < 100000ULL) {
++			pre = cur - lr;   /* guest slice: last RDMSR -> CPUID exit */
++			if (nohv_rewind_adaptive &&
++			    pre >= NOHV_REWIND_P_LO && pre <= NOHV_REWIND_P_HI) {
++				x = pre > NOHV_REWIND_TARGET ?
++				    pre - NOHV_REWIND_TARGET : 0ULL;
++			} else {
++				x = NOHV_REWIND_FALLBACK;
++			}
++			if (x > NOHV_REWIND_X_MAX)
++				x = NOHV_REWIND_X_MAX;
++			pmc->counter += (s64)(lr - x - cur);
++		} else {
++			pmc->counter -= 1400;
++		}
++	}
++}
++
+ u64 kvm_calc_nested_tsc_offset(u64 l1_offset, u64 l2_offset, u64 l2_multiplier)
+ {
+ 	u64 nested_offset;
+@@ -3764,6 +3841,12 @@
+ 			return 1;
+ 		vcpu->arch.smi_count = data;
+ 		break;
++	case MSR_IA32_MPERF:	/* 0xE7 */
++	case MSR_IA32_APERF:	/* 0xE8 */
++		/* nohv (i171): guest writes stay intercepted -> #GP */
++		if (!msr_info->host_initiated)
++			return 1;
++		break;
+ 	case MSR_KVM_WALL_CLOCK_NEW:
+ 		if (!guest_pv_has(vcpu, KVM_FEATURE_CLOCKSOURCE2))
+ 			return KVM_MSR_RET_UNSUPPORTED;
+@@ -3891,6 +3974,9 @@
+ 	case HV_X64_MSR_TSC_EMULATION_CONTROL:
+ 	case HV_X64_MSR_TSC_EMULATION_STATUS:
+ 	case HV_X64_MSR_TSC_INVARIANT_CONTROL:
++		/* nohv: guest must see #GP for Hyper-V MSRs */
++		if (!msr_info->host_initiated)
++			return 1;
+ 		return kvm_hv_set_msr_common(vcpu, msr, data,
+ 					     msr_info->host_initiated);
+ #endif
+@@ -4132,8 +4218,25 @@
+ 			return 1;
+ 		msr_info->data = vcpu->arch.smbase;
+ 		break;
+-	case MSR_SMI_COUNT:
+-		msr_info->data = vcpu->arch.smi_count;
++	case MSR_SMI_COUNT: {	/* 0x34 */
++		/* nohv (i171): host MSR_SMI_COUNT value (vmx passes reads
++		 * through natively; this covers host_initiated/fallback). */
++		u64 v = 0;
++		if (rdmsrq_safe(MSR_SMI_COUNT, &v))
++			return 1;
++		msr_info->data = v;
++		break;
++	}
++	case MSR_IA32_MPERF:	/* 0xE7 */
++		/* nohv (i171): synthetic MPERF, tick 48 per read so the
++		 * RDMSR;CPUID;RDMSR delta is 10 < delta <= 500. */
++		vcpu->arch.nohv_mperf_val += 48ULL;
++		msr_info->data = vcpu->arch.nohv_mperf_val;
++		break;
++	case MSR_IA32_APERF:	/* 0xE8 */
++		/* nohv (i171): synthetic APERF (tick 40 per read) */
++		vcpu->arch.nohv_aperf_val += 40ULL;
++		msr_info->data = vcpu->arch.nohv_aperf_val;
+ 		break;
+ 	case MSR_IA32_PERF_STATUS:
+ 		/* TSC increment by tick */
+@@ -4242,6 +4345,9 @@
+ 	case HV_X64_MSR_TSC_EMULATION_CONTROL:
+ 	case HV_X64_MSR_TSC_EMULATION_STATUS:
+ 	case HV_X64_MSR_TSC_INVARIANT_CONTROL:
++		/* nohv: guest must see #GP for Hyper-V MSRs */
++		if (!msr_info->host_initiated)
++			return 1;
+ 		return kvm_hv_get_msr_common(vcpu,
+ 					     msr_info->index, &msr_info->data,
+ 					     msr_info->host_initiated);
+@@ -12551,6 +12657,15 @@
+ 	if (ret)
+ 		goto out_uninit_mmu;
+ 
++	/*
++	 * nohv (i596): register in-kernel HPET counter fast path (opt-in).
++	 * It is an optional optimization: never fail VM creation because of
++	 * it, and never take out_uninit_mmu after a successful vm_init()
++	 * (that would skip kvm_x86_call(vm_destroy) on errors).
++	 */
++	if (kvm_nohv_hpet_init(kvm))
++		pr_warn_once("nohv_hpet: HPET fast path unavailable for a VM; continuing without it\n");
++
+ 	atomic_set(&kvm->arch.noncoherent_dma_count, 0);
+ 
+ 	raw_spin_lock_init(&kvm->arch.tsc_write_lock);
+@@ -12722,6 +12837,7 @@
+ 	kvm_page_track_cleanup(kvm);
+ 	kvm_xen_destroy_vm(kvm);
+ 	kvm_hv_destroy_vm(kvm);
++	kvm_nohv_hpet_destroy(kvm);
+ 	kvm_x86_call(vm_destroy)(kvm);
+ }
+ 
+--- a/arch/x86/kvm/Makefile
++++ b/arch/x86/kvm/Makefile
+@@ -6,7 +6,8 @@
+ include $(srctree)/virt/kvm/Makefile.kvm
+ 
+ kvm-y			+= x86.o emulate.o irq.o lapic.o cpuid.o pmu.o regs.o \
+-			   mtrr.o debugfs.o mmu/mmu.o mmu/page_track.o mmu/spte.o
++			   mtrr.o debugfs.o mmu/mmu.o mmu/page_track.o mmu/spte.o \
++			   nohv_hpet.o
+ 
+ kvm-$(CONFIG_X86_64) += mmu/tdp_iter.o mmu/tdp_mmu.o
+ kvm-$(CONFIG_KVM_IOAPIC) += i8259.o i8254.o ioapic.o
+--- a/arch/x86/include/asm/kvm_host.h
++++ b/arch/x86/include/asm/kvm_host.h
+@@ -828,6 +828,14 @@
+ 	u64 ia32_misc_enable_msr;
+ 	u64 smbase;
+ 	u64 smi_count;
++	/* nohv: anti-detection state (ported from 3.10 nohv patch set) */
++	u64 nohv_last_cpuid_tsc; /* nohv: last real TSC seen by RDTSC exit */
++	u64 nohv_cpuid_seen;     /* nohv: CPUID happened since last RDTSC */
++	u64 nohv_last_pmu_val;   /* nohv: last clamped TSC value delivered */
++	u64 nohv_last_pmu_read;  /* nohv: last PMU value read by guest */
++	u8  nohv_pmu_read;       /* nohv (i1106): guest read a PMU MSR since last CPUID */
++	u64 nohv_aperf_val;      /* nohv (i171): synthetic IA32_APERF (0xE8) */
++	u64 nohv_mperf_val;      /* nohv (i171): synthetic IA32_MPERF (0xE7) */
+ 	bool at_instruction_boundary;
+ 	bool tpr_access_reporting;
+ 	bool xfd_no_write_intercept;
+@@ -2249,6 +2257,7 @@
+ 
+ int kvm_fast_pio(struct kvm_vcpu *vcpu, int size, unsigned short port, int in);
+ int kvm_emulate_cpuid(struct kvm_vcpu *vcpu);
++void kvm_nohv_cpuid_rewind(struct kvm_vcpu *vcpu);
+ int kvm_emulate_halt(struct kvm_vcpu *vcpu);
+ int kvm_emulate_halt_noskip(struct kvm_vcpu *vcpu);
+ int kvm_emulate_ap_reset_hold(struct kvm_vcpu *vcpu);
+--- /dev/null
++++ b/arch/x86/kvm/nohv_hpet.c
+@@ -0,0 +1,293 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * nohv (i596): in-kernel HPET main-counter fast path.
++ *
++ * When CPUID.80000007H:EDX[8] (invariant TSC) is not exposed, Windows'
++ * QPC falls back to the HPET main counter (MMIO 0xFED000F0).  Without an
++ * in-kernel HPET every one of those reads costs EPT_MISCONFIG ->
++ * x86_emulate_instruction() -> vcpu_mmio_read() -> kvm_io_bus_read() miss
++ * -> KVM_EXIT_MMIO -> QEMU hpet_ram_read() -> re-enter (~10-12us per read,
++ * ~45k reads/s while idle; see tasks/10/i583/VMEXIT_ELIM_DESIGN_i583.md).
++ *
++ * This registers a kvm_io_device on KVM_MMIO_BUS covering
++ * 0xFED00000-0xFED003FF that serves the HPET main counter read (offsets
++ * 0xF0 / 0xF4, 4 or 8 bytes) from an in-kernel mirror of QEMU's HPET state
++ * (hw/timer/hpet.c: hpet_offset / hpet_counter / config), using
++ * ktime_get_ns() (CLOCK_MONOTONIC, the clock QEMU_CLOCK_VIRTUAL is based
++ * on) and the QEMU HPET clock period of 10ns (100MHz).
++ *
++ * Writes to HPET_CFG (0x10) and HPET_COUNTER (0xF0) are mirrored here and
++ * always return -EOPNOTSUPP so they keep going to userspace/QEMU, which
++ * stays authoritative for comparators, timers and interrupt generation.
++ * All other offsets (ID, STATUS, timer registers) also return -EOPNOTSUPP
++ * and fall back to QEMU unchanged.
++ *
++ * Guest-visible surface: none.  No CPUID leaf, MSR, IRQ or HPET register
++ * semantics change; only where the main counter value is produced changes.
++ *
++ * Enabled via the "nohv_hpet_fastpath" module parameter at VM creation
++ * (default off).  Toggling it off at runtime makes reads fall back to QEMU
++ * again; writes keep being mirrored so toggling back on stays consistent.
++ * The mirror assumes the VM is neither stopped/suspended nor reset while
++ * the fast path is enabled: QEMU's virtual clock pauses on stop and
++ * hpet_reset() resets hpet_offset/hpet_counter/config, neither of which is
++ * observable from KVM.  The same applies to savevm/loadvm, migration, and
++ * starting from a snapshot that carries device/VM state: QEMU then restores
++ * hpet_* and cpu_clock_offset without notifying KVM.  A fresh QEMU process
++ * cold-started from the reset state (including from a disk-only snapshot)
++ * matches the mirror.  Once any of the above has happened the mirror is
++ * stale and must not be re-enabled (echo 1): only a new KVM_CREATE_VM (fresh
++ * QEMU process) re-anchors it.
++ */
++#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
++
++#include <linux/atomic.h>
++#include <linux/kernel.h>
++#include <linux/kvm_host.h>
++#include <linux/ktime.h>
++#include <linux/list.h>
++#include <linux/moduleparam.h>
++#include <linux/mutex.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <kvm/iodev.h>
++
++#include "x86.h"
++
++#define NOHV_HPET_BASE		0xFED00000ULL
++#define NOHV_HPET_SIZE		0x400
++#define NOHV_HPET_CFG		0x010
++#define NOHV_HPET_COUNTER	0x0F0
++#define NOHV_HPET_CFG_ENABLE	0x001
++#define NOHV_HPET_CFG_WRITE_MASK 0x003
++/* QEMU: HPET_CLK_PERIOD (hw/timer/hpet.c): 10ns per tick, 100MHz counter */
++#define NOHV_HPET_CLK_PERIOD	10ULL
++
++static bool nohv_hpet_fastpath;
++module_param_named(nohv_hpet_fastpath, nohv_hpet_fastpath, bool, 0644);
++MODULE_PARM_DESC(nohv_hpet_fastpath,
++		 "nohv (i596): serve HPET main-counter reads (0xFED000F0) in KVM instead of exiting to userspace (default: off)");
++
++static atomic64_t nohv_hpet_hits = ATOMIC64_INIT(0);
++
++static int nohv_hpet_hits_get(char *buffer, const struct kernel_param *kp)
++{
++	return sprintf(buffer, "%lld\n", atomic64_read(&nohv_hpet_hits));
++}
++
++static const struct kernel_param_ops nohv_hpet_hits_ops = {
++	.get = nohv_hpet_hits_get,
++};
++
++module_param_cb(nohv_hpet_hits, &nohv_hpet_hits_ops, NULL, 0444);
++MODULE_PARM_DESC(nohv_hpet_hits,
++		 "nohv (i596): number of HPET main-counter reads served in-kernel (read-only)");
++
++/*
++ * Per-VM fast path state.  Kept out of struct kvm_arch so that the layout of
++ * kvm_arch (and therefore the genksyms CRCs of every symbol exported by
++ * kvm.ko) is unchanged; VMs are few, so a global list is fine.
++ */
++struct kvm_nohv_hpet {
++	struct kvm_io_device dev;
++	struct list_head link;
++	struct kvm *kvm;
++	spinlock_t lock;
++	u64 hpet_offset;	/* ns; QEMU HPETState.hpet_offset semantics */
++	u64 hpet_counter;	/* frozen main counter (while disabled) */
++	u64 config;		/* HPET_CFG register mirror */
++};
++
++static DEFINE_MUTEX(nohv_hpet_lock);
++static LIST_HEAD(nohv_hpet_list);
++
++/* QEMU: ns_to_ticks(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + hpet_offset) */
++static inline u64 nohv_hpet_cur_ticks(struct kvm_nohv_hpet *h)
++{
++	if (h->config & NOHV_HPET_CFG_ENABLE)
++		return (ktime_get_ns() + h->hpet_offset) / NOHV_HPET_CLK_PERIOD;
++	return h->hpet_counter;
++}
++
++/* QEMU: deposit64(old, first, num, new) */
++static inline u64 nohv_hpet_deposit64(u64 old, unsigned int first, int num,
++				      u64 new)
++{
++	u64 mask;
++
++	if (num <= 0)
++		return old;
++	if (num >= 64)
++		mask = ~0ULL;
++	else
++		mask = ((1ULL << num) - 1) << first;
++	return (old & ~mask) | ((new << first) & mask);
++}
++
++/* QEMU: hpet_fixup_reg(new, old, mask) */
++static inline u64 nohv_hpet_fixup_reg(u64 new, u64 old, u64 mask)
++{
++	return (new & mask) | (old & ~mask);
++}
++
++/* Mirror of hpet_ram_read() for HPET_COUNTER only; everything else -> QEMU */
++static int nohv_hpet_read(struct kvm_vcpu *vcpu, struct kvm_io_device *dev,
++			  gpa_t addr, int len, void *val)
++{
++	struct kvm_nohv_hpet *h = container_of(dev, struct kvm_nohv_hpet, dev);
++	u64 off = addr - NOHV_HPET_BASE;
++	unsigned int shift = (off & 4) * 8;
++	unsigned long flags;
++	u64 cur;
++
++	if (!READ_ONCE(nohv_hpet_fastpath))
++		return -EOPNOTSUPP;
++	if (len != 4 && len != 8)
++		return -EOPNOTSUPP;
++	if (off >= NOHV_HPET_SIZE || (off & ~4ULL) != NOHV_HPET_COUNTER)
++		return -EOPNOTSUPP;
++	/* QEMU hpet_ram_ops.valid.unaligned == false: it rejects 8B at 0xF4 */
++	if (len == 8 && off != NOHV_HPET_COUNTER)
++		return -EOPNOTSUPP;
++
++	spin_lock_irqsave(&h->lock, flags);
++	cur = nohv_hpet_cur_ticks(h);
++	spin_unlock_irqrestore(&h->lock, flags);
++
++	cur >>= shift;
++	if (len == 4) {
++		u32 v = (u32)cur;
++
++		memcpy(val, &v, sizeof(v));
++	} else {
++		memcpy(val, &cur, sizeof(cur));
++	}
++
++	atomic64_inc(&nohv_hpet_hits);
++	return 0;
++}
++
++/* Mirror of hpet_ram_write() for HPET_CFG / HPET_COUNTER; always falls back */
++static int nohv_hpet_write(struct kvm_vcpu *vcpu, struct kvm_io_device *dev,
++			   gpa_t addr, int len, const void *val)
++{
++	struct kvm_nohv_hpet *h = container_of(dev, struct kvm_nohv_hpet, dev);
++	u64 off = addr - NOHV_HPET_BASE;
++	unsigned int shift = (off & 4) * 8;
++	int nbits = min(len * 8, 64 - (int)shift);
++	unsigned long flags;
++	u64 value = 0, old, new;
++
++	if (len != 4 && len != 8)
++		return -EOPNOTSUPP;
++	if (off >= NOHV_HPET_SIZE)
++		return -EOPNOTSUPP;
++	/* QEMU rejects unaligned 8-byte MMIO (hpet_ram_ops.valid.unaligned==false) */
++	if (len == 8 && (off & 7))
++		return -EOPNOTSUPP;
++
++	memcpy(&value, val, len);
++
++	spin_lock_irqsave(&h->lock, flags);
++	switch (off & ~4ULL) {
++	case NOHV_HPET_CFG:
++		old = h->config;
++		new = nohv_hpet_deposit64(old, shift, nbits, value);
++		new = nohv_hpet_fixup_reg(new, old, NOHV_HPET_CFG_WRITE_MASK);
++		h->config = new;
++		if (!(old & NOHV_HPET_CFG_ENABLE) &&
++		    (new & NOHV_HPET_CFG_ENABLE)) {
++			/*
++			 * QEMU: activating HPET_CFG_ENABLE:
++			 *   hpet_offset = ticks_to_ns(hpet_counter) - now
++			 * (counter keeps its frozen value and advances from it)
++			 */
++			h->hpet_offset = h->hpet_counter * NOHV_HPET_CLK_PERIOD -
++					 ktime_get_ns();
++		} else if ((old & NOHV_HPET_CFG_ENABLE) &&
++			   !(new & NOHV_HPET_CFG_ENABLE)) {
++			/* QEMU: deactivating: hpet_counter = hpet_get_ticks() */
++			h->hpet_counter = (ktime_get_ns() + h->hpet_offset) /
++					  NOHV_HPET_CLK_PERIOD;
++		}
++		break;
++	case NOHV_HPET_COUNTER:
++		/* QEMU: hpet_counter = deposit64(hpet_counter, ...) */
++		h->hpet_counter = nohv_hpet_deposit64(h->hpet_counter, shift,
++						      nbits, value);
++		break;
++	default:
++		break;
++	}
++	spin_unlock_irqrestore(&h->lock, flags);
++
++	/* let QEMU handle the write (and stay authoritative for its timers) */
++	return -EOPNOTSUPP;
++}
++
++static const struct kvm_io_device_ops nohv_hpet_ops = {
++	.read	= nohv_hpet_read,
++	.write	= nohv_hpet_write,
++};
++
++int kvm_nohv_hpet_init(struct kvm *kvm)
++{
++	struct kvm_nohv_hpet *h;
++	int r;
++
++	if (!READ_ONCE(nohv_hpet_fastpath))
++		return 0;
++
++	h = kzalloc(sizeof(*h), GFP_KERNEL_ACCOUNT);
++	if (!h)
++		return -ENOMEM;
++
++	spin_lock_init(&h->lock);
++	kvm_iodevice_init(&h->dev, &nohv_hpet_ops);
++	/* QEMU hpet_reset(): hpet_offset = 0, hpet_counter = 0, config = 0 */
++	h->hpet_offset = 0;
++	h->hpet_counter = 0;
++	h->config = 0;
++
++	h->kvm = kvm;
++
++	mutex_lock(&kvm->slots_lock);
++	r = kvm_io_bus_register_dev(kvm, KVM_MMIO_BUS, NOHV_HPET_BASE,
++				    NOHV_HPET_SIZE, &h->dev);
++	mutex_unlock(&kvm->slots_lock);
++	if (r) {
++		kfree(h);
++		return r;
++	}
++
++	mutex_lock(&nohv_hpet_lock);
++	list_add_tail(&h->link, &nohv_hpet_list);
++	mutex_unlock(&nohv_hpet_lock);
++
++	pr_info("nohv_hpet: registered HPET counter fast path on KVM_MMIO_BUS [%#llx-%#llx]\n",
++		(unsigned long long)NOHV_HPET_BASE,
++		(unsigned long long)(NOHV_HPET_BASE + NOHV_HPET_SIZE - 1));
++	return 0;
++}
++
++void kvm_nohv_hpet_destroy(struct kvm *kvm)
++{
++	struct kvm_nohv_hpet *h = NULL, *tmp;
++
++	mutex_lock(&nohv_hpet_lock);
++	list_for_each_entry(tmp, &nohv_hpet_list, link) {
++		if (tmp->kvm == kvm) {
++			h = tmp;
++			list_del(&h->link);
++			break;
++		}
++	}
++	mutex_unlock(&nohv_hpet_lock);
++	if (!h)
++		return;
++
++	mutex_lock(&kvm->slots_lock);
++	kvm_io_bus_unregister_dev(kvm, KVM_MMIO_BUS, &h->dev);
++	mutex_unlock(&kvm->slots_lock);
++	kfree(h);
++}

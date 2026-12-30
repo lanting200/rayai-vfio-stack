@@ -45,6 +45,14 @@
 - **评测素材**：`ul_detect/docs/11_uldetect_hardening.md`、`ul_detect_72_item_matrix.md`、`xsave_reconcile_i3083.md`、`ebx8_reconcile_i3107.md` 等
 - **截图与报告**：`ul_detect/screenshots/`（最终组合窗 v1 5 轮 + v2 3 轮 + i3078 EBX8 窗，共 9 张方式 A 截图 + JSON/MD/MANIFEST/SHA256SUMS）＋ `ul_detect/eval_scripts/`（截图/xsave/EBX8 构建与验证脚本）
 
+### 阶段二：去常数化（实验 / 非默认）
+
+在 v2 基础上加 `nohv_deconst=1` + `nohv_deconst_rdtsc_single=1` 的拟真分布（rule1+2 mean≈100 std≈20 [40,300]、rule4 mean≈150 std≈20 [60,250]、rule3 jitter、leaf 偏移、per-vCPU splitmix64 PRNG），消除“恒定 500/200、std=0”的常数化痕迹。
+
+- 实测（PlanB 合流窗 00:46→01:06，新 pair `kvm 9687B612…` + `kvm-intel E393B409…` + A2 run.sh + EBX8 QEMU，deconst=1/rdtsc_single=1）：ul_detect 全 72 项 **95.65 / 95.65 / 94.73（均值 95.34，S）**；`rdtsc_single p50=92`（原 500）、`rdtscp_cpuid p50=92/p95=125`、`korkin std≈60`、`kuser/multiclock 3/3 PASS`、`vmpcheck 3/3 PASS`、`nohv33 27P/1F(vmx_detected_2 允许)/2S（g_t1=56 ∈ 1..500）`。
+- 状态：**experimental / 非默认**（主交付仍为 v2）。未清事项：al-khaser 第 5 BAD `RDTSC which force a VM Exit (cpuid)`（已知 flake，窗关闭前未静窗复核）；统计自检 `06_host_stat_check_live` FAIL=13/8 已归因为 host 抢占尖峰+采样量设计（0 机制缺陷，待采样量补丁重测）；v3 内部 acceptance gate FAIL=10（G11/G14/G16a/G16e/G16i 等，逐条见附录 `docs/V3_APPENDIX_NOTE.md`）。
+- 附录包：`stage2_deconst/`（119 文件，含 deconst 合流 patch `kvm/V3_DECONST_merged_*.diff`、新 pair、修订 evaluator `6770c7ca…`、PlanB 截图与归因、MANIFEST/SHA256SUMS）。
+
 ## 目标硬件（参考机）
 
 | 项 | 值 |
@@ -71,7 +79,8 @@ configs/                         run_a_westmere_type7.sh (0ccc68fe) / run_b_nest
 assets/smbios/                   26 个 SMBIOS blob + 4 个 type7 cache blob（Westmere L5630 真值）
 eval/w1_a/                       A 档 evaluator (47e5bf27) + 采集脚本 + 五个工具 wrapper ps1
 eval/w3/                         B 档 evaluator/gates/judge/executor/看门狗
-ul_detect/                       UnderLens ul_detect 加固交付包（kvm/qemu 补丁、configs、docs、截图、eval 脚本；见 ul_detect/README.md）
+ul_detect/                       UnderLens ul_detect 加固交付包 v2（kvm/qemu 补丁、configs、docs、截图、eval 脚本；见 ul_detect/README.md）
+stage2_deconst/                  阶段二 去常数化 实验附录（nohv_deconst、合流 patch、PlanB 实测与归因；非默认）
 guest/                           autounattend.xml + WSL/Hyper-V/VMX 验证脚本 + 注册表清理脚本
 scripts/                         构建、安装、回滚、vfio 绑定、看门狗/QMP 辅助
 ```

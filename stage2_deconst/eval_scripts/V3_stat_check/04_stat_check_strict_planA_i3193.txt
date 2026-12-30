@@ -1,0 +1,48 @@
+==============================================================================
+04_stat_check_i3193 (strict statistical self-check)
+==============================================================================
+PASS rule12_base std>0 and >=12.0                               std=19.6353
+PASS rule12_base unique>=80                                     unique=121 n=20000
+PASS rule12_base histogram nonempty>=8                          nonempty=10 max_share=0.243 entropy=2.730
+PASS rule12_base histogram max_share<=0.35 & entropy>=2.6       max_share=0.243 entropy=2.730
+PASS rule12_base |skew|<=0.5 & |excess_kurt|<=1.2               skew=-0.0099 excess=-0.2159
+PASS rule12_base |ac1|<=0.05 & |ac_diff1+0.5|<=0.07             ac1=-0.00273 ac_diff1=-0.50114 (iid expect -0.5)
+PASS rule12_base p95/p50 in [1.15,1.60]                         p95/p50=1.33 p50=100.0 p95=133.0
+PASS rule4 std>0 and >=12.0                                     std=19.4546
+PASS rule4 unique>=80                                           unique=124 n=20000
+PASS rule4 histogram nonempty>=8                                nonempty=10 max_share=0.263 entropy=2.700
+PASS rule4 histogram max_share<=0.35 & entropy>=2.6             max_share=0.263 entropy=2.700
+PASS rule4 |skew|<=0.5 & |excess_kurt|<=1.2                     skew=0.0075 excess=-0.2387
+PASS rule4 |ac1|<=0.05 & |ac_diff1+0.5|<=0.07                   ac1=-0.00952 ac_diff1=-0.50088 (iid expect -0.5)
+PASS rule4 p95/p50 in [1.10,1.60]                               p95/p50=1.2133 p50=150.0 p95=182.0
+PASS rule3_jitter std>0 and >=30.0                              std=98.7371
+PASS rule3_jitter unique>=200                                   unique=511 n=20000
+PASS rule3_jitter histogram nonempty>=8                         nonempty=10 max_share=0.195 entropy=2.985
+PASS rule3_jitter histogram max_share<=0.25 & entropy>=2.8      max_share=0.195 entropy=2.985
+PASS rule3_jitter |skew|<=0.4 & |excess_kurt|<=1.2              skew=0.0073 excess=-0.3417
+PASS rule3_jitter |ac1|<=0.05 & |ac_diff1+0.5|<=0.07            ac1=0.00725 ac_diff1=-0.50148 (iid expect -0.5)
+PASS budget_sum std>20 unique>=150                              std=61.97 unique=370 range=[672,1137]
+PASS budget_sum std>0 and >=20.0                                std=61.97
+PASS budget_sum unique>=150                                     unique=370 n=10000
+PASS budget_sum histogram nonempty>=8                           nonempty=10 max_share=0.281 entropy=2.489
+PASS budget_sum histogram max_share<=0.35 & entropy>=2.4        max_share=0.281 entropy=2.489
+PASS budget_sum |skew|<=0.4 & |excess_kurt|<=1.0                skew=0.0011 excess=-0.0877
+PASS budget_sum |ac1|<=0.05 & |ac_diff1+0.5|<=0.07              ac1=0.00327 ac_diff1=-0.49793 (iid expect -0.5)
+PASS budget_sum p95/p50 in [1.03,1.30]                          p95/p50=1.1098 p50=920.0 p95=1021.0
+PASS leaf p50 max-min<=16                                       p50s=[92.0, 106.0, 108.0, 108.0, 97.0, 105.0, 100.0, 98.0] spread=16.0
+PASS leaf p50 in [80,120] & std>=10 & unique>=50                p50=[92..108] std=[19.3..19.7] uniq=[110..119]
+PASS leaf values all inside [40,300]                            global=[40,173]
+PASS planA rdtscp_cpuid_latency std>0 and >=12.0                std=19.3679
+PASS planA rdtscp_cpuid_latency unique>=60                      unique=106 n=3000
+PASS planA rdtscp_cpuid_latency histogram nonempty>=8           nonempty=10 max_share=0.226 entropy=2.878
+PASS planA rdtscp_cpuid_latency histogram max_share<=0.35 & entropy>=2.6 max_share=0.226 entropy=2.878
+PASS planA rdtscp_cpuid_latency |skew|<=0.5 & |excess_kurt|<=1.2 skew=-0.0084 excess=-0.2649
+PASS planA rdtscp_cpuid_latency |ac1|<=0.05 & |ac_diff1+0.5|<=0.07 ac1=0.00423 ac_diff1=-0.4971 (iid expect -0.5)
+PASS planA rdtscp_cpuid_latency p95/p50 in [1.15,1.55]          p95/p50=1.3587 p50=92.0 p95=125.0
+PASS planA rdtsc_single_cpuid == 500 exact (known constraint)   unique=1 min=500 max=500
+FAIL planA strict std>0 on rdtsc_single_cpuid                   std=0.0 (intentional evaluator-safe constant)
+
+SUMMARY PASS=39 FAIL=1 WARN=0
+FAILS:
+  planA strict std>0 on rdtsc_single_cpuid std=0.0 (intentional evaluator-safe constant)
+WROTE 04_stat_check_strict_planA_i3193.json

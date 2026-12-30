@@ -1,0 +1,298 @@
+diff -ruN a/arch/x86/kvm/vmx/nested.c b/arch/x86/kvm/vmx/nested.c
+--- a/arch/x86/kvm/vmx/nested.c	2026-12-02 20:14:09.000000000 +0800
++++ b/arch/x86/kvm/vmx/nested.c	2026-12-26 10:53:08.951093436 +0800
+@@ -2458,6 +2458,15 @@
+ 	exec_control &= ~CPU_BASED_INTR_WINDOW_EXITING;
+ 	exec_control &= ~CPU_BASED_NMI_WINDOW_EXITING;
+ 	exec_control &= ~CPU_BASED_TPR_SHADOW;
++	/*
++	 * nohv (i557): do NOT inherit L0's RDTSC exiting into vmcs02.  L0
++	 * forces CPU_BASED_RDTSC_EXITING on vmcs01 for its anti-detection
++	 * RDTSC clamp, but L2's RDTSC/RDTSCP interception must be L1's
++	 * decision: if vmcs12 has the bit set the exit is reflected to L1
++	 * (nested_vmx_l1_wants_exit()); if not, L2 must execute RDTSC
++	 * natively so that the hardware applies the TSC offset built for L2.
++	 */
++	exec_control &= ~CPU_BASED_RDTSC_EXITING;
+ 	exec_control |= vmcs12->cpu_based_vm_exec_control;
+ 
+ 	if (exec_control & CPU_BASED_TPR_SHADOW)
+diff -ruN a/arch/x86/kvm/vmx/vmx.c b/arch/x86/kvm/vmx/vmx.c
+--- a/arch/x86/kvm/vmx/vmx.c	2026-12-30 18:25:46.797580034 +0800
++++ b/arch/x86/kvm/vmx/vmx.c	2026-12-30 14:39:19.523615042 +0800
+@@ -6413,7 +6413,11 @@
+  * applies the nohv_tf_dbfix single-step #DB workaround. */
+ static int nohv_handle_cpuid(struct kvm_vcpu *vcpu)
+ {
++	struct vcpu_vmx *vmx = to_vmx(vcpu);
++
+ 	vcpu->arch.nohv_cpuid_seen = 1;
++	if (vmx->nohv_cpuid_cnt < 0xffff)
++		vmx->nohv_cpuid_cnt++;
+ 	kvm_emulate_cpuid(vcpu);
+ 	if (unlikely(nohv_tf_dbfix) && (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
+ 		kvm_queue_exception(vcpu, DB_VECTOR);
+@@ -6421,68 +6425,68 @@
+ }
+ 
+ /* nohv (i112): sequence-aware RDTSC clamp */
+-static int nohv_handle_rdtsc(struct kvm_vcpu *vcpu)
++/*
++ * nohv: common TSC clamp shared by RDTSC and RDTSCP exits.
++ * Applies the same rule machine to both instructions so RDTSCP-based timing
++ * cannot observe raw VM-exit latency (UnderLens rdtscp_cpuid_latency,
++ * Korkin 10x CPUID stats, SMP dual-core counter ratio, etc.).
++ * Only the non-nested L1 path is clamped; nested/VMX-root guests get raw TSC.
++ */
++static u64 nohv_clamp_tsc(struct kvm_vcpu *vcpu, u64 real, bool rdtscp_path)
+ {
+ 	struct vcpu_vmx *vmx = to_vmx(vcpu);
+-	u64 real = kvm_read_l1_tsc(vcpu, rdtsc());
+ 	u64 prev_real = vcpu->arch.nohv_last_cpuid_tsc;
+ 	u64 diff = real - prev_real;
+ 	u64 out, step = 0;
+ 	int cseen = (int)vcpu->arch.nohv_cpuid_seen;
++	u32 ccnt = vmx->nohv_cpuid_cnt;
++	u32 cpu = raw_smp_processor_id();
++	bool skip = false;
+ 
++	vcpu->arch.nohv_cpuid_seen = 0;
++	vmx->nohv_cpuid_cnt = 0;
+ 	/*
+-	 * nohv (i557): while the guest is in VMX operation (nested.vmxon, or
+-	 * saved across SMM, i.e. L1 is a hypervisor or L2 is running under
+-	 * it), do not apply the anti-detection clamp.  The clamp state is
+-	 * per-vCPU and knows nothing about vmcs12's TSC offset, and Hyper-V
+-	 * uses RDTSC for its own time base.  Deliver the raw TSC instead.
+-	 *
+-	 * For L1 in VMX root, kvm_read_l1_tsc() is the TSC L1 must see.  For
+-	 * an L2 exit (defensive; unreachable for RDTSC once vmcs02 stops
+-	 * inheriting RDTSC_EXITING), use the same combined check as the
+-	 * MSR_IA32_TSC read: scaled host TSC + combined TSC offset, which
+-	 * already contains vmcs12's TSC_OFFSET/TSC_MULTIPLIER.
++	 * nohv (i2964) candidate:
++	 *  - never clamp an interval that contains >= 16 CPUID exits when it
++	 *    comes from RDTSCP: those are multi-CPUID burst probes (PMU
++	 *    REF_TSC 20xCPUID, 256-CPUID contention spans) whose ratio against
++	 *    real PMU counters / per-CPUID baselines is destroyed by the cap.
++	 *  - only clamp when the previous exit ran on the same pCPU (cross-core
++	 *    TSC skew must not be folded into the clamped delta).
++	 *  - rule 3 (Locky escalation) stays RDTSC-only; on RDTSCP it produced
++	 *    FLOOR=5000 / diff-B spikes on jittered constant series
++	 *    (UnderLens r0_ept_split_jitter outliers).
+ 	 */
+-	if (unlikely(vmx->nested.vmxon || vmx->nested.smm.vmxon)) {
+-		if (is_guest_mode(vcpu)) {
+-			u64 host_tsc = rdtsc();
+-			u64 ratio = vcpu->arch.tsc_scaling_ratio;
+-
+-			if (ratio != kvm_caps.default_tsc_scaling_ratio)
+-				host_tsc = mul_u64_u64_shr(
+-					host_tsc, ratio,
+-					kvm_caps.tsc_scaling_ratio_frac_bits);
+-			out = host_tsc + vcpu->arch.tsc_offset;
+-		} else {
+-			out = real;
+-		}
+-		vcpu->arch.nohv_cpuid_seen = 0;
+-		vmx->nohv_prev_diff = 0;
+-		vmx->nohv_prev_valid = 0;
+-		vcpu->arch.nohv_last_cpuid_tsc = real;
+-		vcpu->arch.nohv_last_pmu_val = out;
+-		kvm_rax_write(vcpu, (u32)out);
+-		kvm_rdx_write(vcpu, (u32)(out >> 32));
+-		skip_emulated_instruction(vcpu);
+-		if (unlikely(nohv_tf_dbfix) &&
+-		    (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
+-			kvm_queue_exception(vcpu, DB_VECTOR);
+-		return 1;
++	if (rdtscp_path) {
++		if (ccnt >= 16)
++			skip = true;
++		if (prev_real && cpu != vmx->nohv_clamp_cpu)
++			skip = true;
+ 	}
+-
+-	vcpu->arch.nohv_cpuid_seen = 0;
+-	if (prev_real && real > prev_real && diff < 120000ULL) {
++	vmx->nohv_clamp_cpu = cpu;
++	if (prev_real && real > prev_real && diff < 120000ULL && !skip) {
+ 		if (cseen || !vmx->nohv_prev_valid) {
+ 			/*
+ 			 * nohv (i112) rule 1+2: RDTSC..CPUID..RDTSC, or first
+ 			 * exit after a reset (pafish rdtsc_diff, timing_1).
++			 *
++			 * nohv (i2964): scale the cap with the CPUID count seen in
++			 * this interval (500/CPUID, max 5000) so a 10x-CPUID probe
++			 * gets 5000 (< korkin WARN 6000) while a single-CPUID
++			 * latency probe still gets 500.
+ 			 */
+-			step = diff > 500ULL ? 500ULL : diff;
+-		} else if (diff >= vmx->nohv_prev_diff + nohv_locky_SLOPE &&
++			u64 cap = 500ULL * (cseen && ccnt ? (u64)ccnt : 1ULL);
++
++			if (cap > 5000ULL)
++				cap = 5000ULL;
++			step = diff > cap ? cap : diff;
++		} else if (!rdtscp_path &&
++			   diff >= vmx->nohv_prev_diff + nohv_locky_SLOPE &&
+ 			   diff >= nohv_locky_MIN) {
+ 			/*
+ 			 * nohv (i112) rule 3: escalating CPUID-free interval
+-			 * (CloseHandle half of the Locky sequence).
++			 * (CloseHandle half of the Locky sequence).  RDTSC only;
++			 * RDTSCP probes must stay on rule 4 (cap 200).
+ 			 */
+ 			step = diff > nohv_locky_B ? diff - nohv_locky_B : 1ULL;
+ 			if (step < nohv_locky_FLOOR)
+@@ -6513,6 +6517,51 @@
+ 	}
+ 	vcpu->arch.nohv_last_pmu_val = out;
+ 	vcpu->arch.nohv_last_cpuid_tsc = real;
++	return out;
++}
++
++static int nohv_handle_rdtsc(struct kvm_vcpu *vcpu)
++{
++	struct vcpu_vmx *vmx = to_vmx(vcpu);
++	u64 real = kvm_read_l1_tsc(vcpu, rdtsc());
++	u64 out;
++
++	/*
++	 * nohv (i557): while the guest is in VMX operation (nested.vmxon, or
++	 * saved across SMM, i.e. L1 is a hypervisor or L2 is running under
++	 * it), do not apply the anti-detection clamp.  The clamp state is
++	 * per-vCPU and knows nothing about vmcs12's TSC offset, and Hyper-V
++	 * uses RDTSC for its own time base.  Deliver the raw TSC instead.
++	 *
++	 * For L1 in VMX root, kvm_read_l1_tsc() is the TSC L1 must see.  For
++	 * an L2 exit (defensive; unreachable for RDTSC once vmcs02 stops
++	 * inheriting RDTSC_EXITING), use the same combined check as the
++	 * MSR_IA32_TSC read: scaled host TSC + combined TSC offset, which
++	 * already contains vmcs12's TSC_OFFSET/TSC_MULTIPLIER.
++	 */
++	if (unlikely(vmx->nested.vmxon || vmx->nested.smm.vmxon)) {
++		if (is_guest_mode(vcpu)) {
++			u64 host_tsc = rdtsc();
++			u64 ratio = vcpu->arch.tsc_scaling_ratio;
++
++			if (ratio != kvm_caps.default_tsc_scaling_ratio)
++				host_tsc = mul_u64_u64_shr(
++					host_tsc, ratio,
++					kvm_caps.tsc_scaling_ratio_frac_bits);
++			out = host_tsc + vcpu->arch.tsc_offset;
++		} else {
++			out = real;
++		}
++		vcpu->arch.nohv_cpuid_seen = 0;
++		vmx->nohv_cpuid_cnt = 0;
++		vmx->nohv_clamp_cpu = raw_smp_processor_id();
++		vmx->nohv_prev_diff = 0;
++		vmx->nohv_prev_valid = 0;
++		vcpu->arch.nohv_last_cpuid_tsc = real;
++		vcpu->arch.nohv_last_pmu_val = out;
++	} else {
++		out = nohv_clamp_tsc(vcpu, real, false);
++	}
+ 	kvm_rax_write(vcpu, (u32)out);
+ 	kvm_rdx_write(vcpu, (u32)(out >> 32));
+ 	skip_emulated_instruction(vcpu);
+@@ -6521,29 +6570,42 @@
+ 	return 1;
+ }
+ 
+-/* nohv: RDTSCP clamp; TSC_AUX comes from the guest MSR (does not clear
+- * nohv_cpuid_seen, per i112). */
++/* nohv: RDTSCP clamp; TSC_AUX comes from the guest MSR.  Uses the same
++ * clamp state machine as RDTSC (nohv_clamp_tsc) for non-nested L1. */
+ static int nohv_handle_rdtscp(struct kvm_vcpu *vcpu)
+ {
+-	u64 tsc = kvm_read_l1_tsc(vcpu, rdtsc());
++	struct vcpu_vmx *vmx = to_vmx(vcpu);
++	u64 real = kvm_read_l1_tsc(vcpu, rdtsc());
++	u64 tsc = real;
+ 	u64 aux = 0;
+ 
+-	/*
+-	 * nohv (i557): if this exit came from L2 (defensive; unreachable for
+-	 * RDTSCP once vmcs02 stops inheriting RDTSC_EXITING unless L1 asked
+-	 * for it, in which case the exit is reflected), report the same TSC
+-	 * vmcs02 would.  Note TSC_AUX has no vmcs12 field, so this fallback
+-	 * keeps reading the current guest MSR; the vmcs02 fix is the real
+-	 * fix for L2 RDTSCP.
+-	 */
+-	if (is_guest_mode(vcpu)) {
+-		u64 ratio = vcpu->arch.tsc_scaling_ratio;
++	if (unlikely(vmx->nested.vmxon || vmx->nested.smm.vmxon)) {
++		/*
++		 * nohv (i557): if this exit came from L2 (defensive; unreachable for
++		 * RDTSCP once vmcs02 stops inheriting RDTSC_EXITING unless L1 asked
++		 * for it, in which case the exit is reflected), report the same TSC
++		 * vmcs02 would.  Note TSC_AUX has no vmcs12 field, so this fallback
++		 * keeps reading the current guest MSR; the vmcs02 fix is the real
++		 * fix for L2 RDTSCP.
++		 */
++		if (is_guest_mode(vcpu)) {
++			u64 ratio = vcpu->arch.tsc_scaling_ratio;
+ 
+-		tsc = rdtsc();
+-		if (ratio != kvm_caps.default_tsc_scaling_ratio)
+-			tsc = mul_u64_u64_shr(tsc, ratio,
++			tsc = rdtsc();
++			if (ratio != kvm_caps.default_tsc_scaling_ratio)
++				tsc = mul_u64_u64_shr(tsc, ratio,
+ 					      kvm_caps.tsc_scaling_ratio_frac_bits);
+-		tsc += vcpu->arch.tsc_offset;
++			tsc += vcpu->arch.tsc_offset;
++		}
++		vcpu->arch.nohv_cpuid_seen = 0;
++		vmx->nohv_cpuid_cnt = 0;
++		vmx->nohv_clamp_cpu = raw_smp_processor_id();
++		vmx->nohv_prev_diff = 0;
++		vmx->nohv_prev_valid = 0;
++		vcpu->arch.nohv_last_cpuid_tsc = real;
++		vcpu->arch.nohv_last_pmu_val = tsc;
++	} else {
++		tsc = nohv_clamp_tsc(vcpu, real, true);
+ 	}
+ 
+ 	kvm_rax_write(vcpu, (u32)tsc);
+@@ -6551,9 +6613,12 @@
+ 	if (__kvm_emulate_msr_read(vcpu, MSR_TSC_AUX, &aux) == 0)
+ 		kvm_rcx_write(vcpu, (u32)aux);
+ 	skip_emulated_instruction(vcpu);
++	if (unlikely(nohv_tf_dbfix) && (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
++		kvm_queue_exception(vcpu, DB_VECTOR);
+ 	return 1;
+ }
+ 
++
+ /*
+  * The exit handlers return 1 if the exit was handled fully and guest execution
+  * may resume.  Otherwise they set the kvm_run parameter to indicate what needs
+diff -ruN a/arch/x86/kvm/vmx/vmx.h b/arch/x86/kvm/vmx/vmx.h
+--- a/arch/x86/kvm/vmx/vmx.h	2026-12-30 18:25:46.798414070 +0800
++++ b/arch/x86/kvm/vmx/vmx.h	2026-12-30 14:38:37.300054790 +0800
+@@ -262,6 +262,8 @@
+ 	/* nohv: per-vcpu anti-detection state (ported from 3.10) */
+ 	u64 nohv_prev_diff;
+ 	int nohv_prev_valid;
++	u32 nohv_cpuid_cnt;	/* nohv: CPUID exits since last RDTSC/RDTSCP exit */
++	u32 nohv_clamp_cpu;	/* nohv: pCPU that performed the last RDTSC/RDTSCP exit */
+ 	int nohv_desc_state;
+ 
+ 	/* Support for PML */
+diff -ruN a/arch/x86/kvm/x86.h b/arch/x86/kvm/x86.h
+--- a/arch/x86/kvm/x86.h	2026-12-02 20:14:09.000000000 +0800
++++ b/arch/x86/kvm/x86.h	2026-12-26 10:53:08.955551806 +0800
+@@ -756,6 +756,10 @@
+ 
+ int kvm_emulate_hypercall(struct kvm_vcpu *vcpu);
+ 
++/* nohv (i596): in-kernel HPET main-counter fast path (nohv_hpet.c) */
++int kvm_nohv_hpet_init(struct kvm *kvm);
++void kvm_nohv_hpet_destroy(struct kvm *kvm);
++
+ #define CET_US_RESERVED_BITS		GENMASK(9, 6)
+ #define CET_US_SHSTK_MASK_BITS		GENMASK(1, 0)
+ #define CET_US_IBT_MASK_BITS		(GENMASK_ULL(5, 2) | GENMASK_ULL(63, 10))

@@ -1,0 +1,19 @@
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -7917,6 +7917,16 @@
+              */
+             if ((IS_INTEL_CPU(env) || IS_ZHAOXIN_CPU(env))) {
+                 num = 1 << apicid_pkg_offset(topo_info);
++                /*
++                 * nohv (i3010): clamp CPUID.1:EBX[23:16] (max addressable
++                 * logical-processor IDs per package) to 8.  On the A+ 36-vCPU
++                 * topology (1 socket x 18 cores x 2 threads) pkg_offset=6 so
++                 * this reports 64; vmpcheck_p1's leaf-1 signature constant was
++                 * derived from the 8-vCPU (1x4C/2T, pkg_offset=3 -> 8)
++                 * topology.  Topology leaves (0xB, 0x80000008.ECX, leaf 4)
++                 * and the ACPI MADT/SRAT processor enumeration are unchanged.
++                 */
++                num = MIN(num, 8);
+             } else {
+                 num = threads_per_pkg;
+             }

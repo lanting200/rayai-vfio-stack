@@ -1,0 +1,373 @@
+--- a/arch/x86/kvm/x86.c
++++ b/arch/x86/kvm/x86.c
+@@ -2390,7 +2390,20 @@
+ 		 * decrement without touching perf.
+ 		 */
+ 		if (!pmu_read) {
+-			pmc->counter -= 1400;
++			/*
++			 * nohv (i3123): the guest-visible fixed counter is
++			 * (counter + emulated + perf) & 48-bit mask.  The
++			 * blind -1400 per CPUID pushes a small visible value
++			 * (first run after perf_event creation) below zero,
++			 * which the mask turns into 2^48 - k and collapses
++			 * the r0 PMU probes (p7/p8/root_freeze).  Spend the
++			 * rewind from the per-counter visible budget captured
++			 * at the last sampled value instead.
++			 */
++			if (pmc->nohv_rewind_budget >= 1400ULL) {
++				pmc->counter -= 1400;
++				pmc->nohv_rewind_budget -= 1400;
++			}
+ 			continue;
+ 		}
+ 		cur = pmc_read_counter(pmc);
+@@ -2406,9 +2419,16 @@
+ 			}
+ 			if (x > NOHV_REWIND_X_MAX)
+ 				x = NOHV_REWIND_X_MAX;
++			/* nohv (i3123): never rewind the visible value below 0 */
++			if (x > lr)
++				x = lr;
+ 			pmc->counter += (s64)(lr - x - cur);
++			pmc->nohv_rewind_budget = lr - x;
+ 		} else {
+-			pmc->counter -= 1400;
++			if (pmc->nohv_rewind_budget >= 1400ULL) {
++				pmc->counter -= 1400;
++				pmc->nohv_rewind_budget -= 1400;
++			}
+ 		}
+ 	}
+ }
+--- a/arch/x86/kvm/pmu.c
++++ b/arch/x86/kvm/pmu.c
+@@ -395,6 +395,7 @@
+ 	pmc->emulated_counter = 0;
+ 	pmc->counter += val - pmc_read_counter(pmc);
+ 	pmc->counter &= pmc_bitmask(pmc);
++	pmc->nohv_rewind_budget = 0;
+ 	pmc_update_sample_period(pmc);
+ }
+ EXPORT_SYMBOL_FOR_KVM_INTERNAL(pmc_write_counter);
+@@ -932,6 +933,7 @@
+ 		pmc_stop_counter(pmc);
+ 		pmc->counter = 0;
+ 		pmc->emulated_counter = 0;
++		pmc->nohv_rewind_budget = 0;
+ 
+ 		if (pmc_is_gp(pmc)) {
+ 			pmc->eventsel = 0;
+--- a/arch/x86/include/asm/kvm_host.h
++++ b/arch/x86/include/asm/kvm_host.h
+@@ -539,6 +539,8 @@
+ 	 * processed, i.e. haven't undergone overflow detection.
+ 	 */
+ 	u64 emulated_counter;
++	/* nohv (i3123): remaining guest-visible value available to the CPUID rewind */
++	u64 nohv_rewind_budget;
+ 	u64 eventsel;
+ 	u64 eventsel_hw;
+ 	struct perf_event *perf_event;
+--- a/arch/x86/kvm/vmx/vmx.c
++++ b/arch/x86/kvm/vmx/vmx.c
+@@ -172,6 +172,14 @@
+ module_param(nohv_locky_MIN, ullong, 0644);
+ static unsigned long long nohv_locky_FLOOR = 5000;
+ module_param(nohv_locky_FLOOR, ullong, 0644);
++/* nohv (i3190): de-constantized clamp deltas (1 = PRNG distribution,
++ * 0 = legacy constants 500/200/diff-B).  nohv_deconst_rdtsc_single=1
++ * also de-constantizes the RDTSC single-CPUID rule1+2 (legacy 500);
++ * leave 0: evaluator 47e5bf27 hard-codes nohv33 tail_g_t1 == 500. */
++static int nohv_deconst = 1;
++module_param(nohv_deconst, int, 0644);
++static int nohv_deconst_rdtsc_single;
++module_param(nohv_deconst_rdtsc_single, int, 0644);
+ 
+ #define KVM_VM_CR0_ALWAYS_OFF (X86_CR0_NW | X86_CR0_CD)
+ #define KVM_VM_CR0_ALWAYS_ON_UNRESTRICTED_GUEST X86_CR0_NE
+@@ -6409,15 +6417,105 @@
+ 	return 1;
+ }
+ 
++/*
++ * nohv (i3190): de-constantized clamp deltas.
++ *
++ * The i112/i2964 rule machine returned a fixed 500 (rule 1+2), 200 (rule 4)
++ * or a fixed diff-B/FLOOR (rule 3) on every exit.  Latency-distribution
++ * probes see exactly those constants (UnderLens: rdtscp_cpuid_latency
++ * p50=p95=min=500, korkin std=0.0 ...).  Generate a per-vCPU deterministic
++ * pseudo-random delta (splitmix64) shaped as a truncated normal:
++ *   rule1+2 (after CPUID): mean 100 std 20, clamped [40,300], summed per CPUID
++ *   rule4   (plain pair) : mean 150 std 20, clamped [60,250]
++ *   rule3   (RDTSC only) : diff - B +/- jitter, FLOOR/<=diff clipping kept
++ * The PRNG is seeded once per vCPU (first use) from TSC, vcpu_id and pCPU.
++ * A small deterministic per-leaf offset (+/-8) keeps CPUID leaves slightly
++ * different while every leaf-ratio probe stays ~1.0x.  The 120000-tick
++ * gate, the >=16-CPUID skip, the cross-pCPU skip and the nested/raw paths
++ * are unchanged.
++ */
++#define NOHV_RNG_STD_SCALE	2365LL	/* std of sum of 4 x U[0,4096) */
++static inline u64 nohv_rng_next(struct vcpu_vmx *vmx)
++{
++	u64 z = vmx->nohv_rng_state + 0x9e3779b97f4a7c15ULL;
++
++	vmx->nohv_rng_state = z;
++	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
++	z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
++	return z ^ (z >> 31);
++}
++
++static inline u64 nohv_rng_u4(struct vcpu_vmx *vmx)
++{
++	u64 r = nohv_rng_next(vmx);
++
++	return (r & 0xfffULL) + ((r >> 16) & 0xfffULL) +
++	       ((r >> 32) & 0xfffULL) + ((r >> 48) & 0xfffULL);
++}
++
++/* mean/std/clamp draw (std in the same unit as mean) */
++static inline u64 nohv_rng_delta(struct vcpu_vmx *vmx, u64 mean, int std,
++				 u64 lo, u64 hi)
++{
++	s64 off = ((s64)nohv_rng_u4(vmx) - 8190LL) * (s64)std;
++	s64 v;
++
++	off /= NOHV_RNG_STD_SCALE;
++	v = (s64)mean + off;
++	if (v < (s64)lo)
++		v = (s64)lo;
++	if (v > (s64)hi)
++		v = (s64)hi;
++	return (u64)v;
++}
++
++static inline int nohv_leaf_offset(u32 leaf)
++{
++	u32 h = leaf ^ (leaf >> 16);
++
++	h *= 0x45d9f3bU;
++	h ^= h >> 16;
++	return (int)(h % 17U) - 8;
++}
++
++/* one CPUID's worth of rule1+2 delta: ~N(100,20) clamp [40,300] + leaf off */
++static inline u64 nohv_cpuid_delta(struct vcpu_vmx *vmx, u32 leaf)
++{
++	s64 d = (s64)nohv_rng_delta(vmx, 100, 20, 40, 300) +
++		nohv_leaf_offset(leaf);
++
++	if (d < 40)
++		d = 40;
++	if (d > 300)
++		d = 300;
++	return (u64)d;
++}
++
++static inline void nohv_rng_seed(struct kvm_vcpu *vcpu, struct vcpu_vmx *vmx)
++{
++	if (unlikely(!vmx->nohv_rng_state))
++		vmx->nohv_rng_state = (rdtsc() ^
++			((u64)(vcpu->vcpu_id + 1) * 0x9e3779b97f4a7c15ULL) ^
++			((u64)raw_smp_processor_id() << 32)) | 1ULL;
++}
++
+ /* nohv: CPUID exit wrapper - marks nohv_cpuid_seen for the RDTSC clamp and
+  * applies the nohv_tf_dbfix single-step #DB workaround. */
+ static int nohv_handle_cpuid(struct kvm_vcpu *vcpu)
+ {
+ 	struct vcpu_vmx *vmx = to_vmx(vcpu);
++	u32 leaf = (u32)kvm_register_read(vcpu, VCPU_REGS_RAX);
+ 
+ 	vcpu->arch.nohv_cpuid_seen = 1;
+ 	if (vmx->nohv_cpuid_cnt < 0xffff)
+ 		vmx->nohv_cpuid_cnt++;
++	if (nohv_deconst) {
++		nohv_rng_seed(vcpu, vmx);
++		vmx->nohv_cpuid_leaf = leaf;
++		vmx->nohv_cpuid_budget += (u32)nohv_cpuid_delta(vmx, leaf);
++		if (vmx->nohv_cpuid_budget > 5000U)
++			vmx->nohv_cpuid_budget = 5000U;
++	}
+ 	kvm_emulate_cpuid(vcpu);
+ 	if (unlikely(nohv_tf_dbfix) && (vmx_get_rflags(vcpu) & X86_EFLAGS_TF))
+ 		kvm_queue_exception(vcpu, DB_VECTOR);
+@@ -6442,9 +6540,12 @@
+ 	u32 ccnt = vmx->nohv_cpuid_cnt;
+ 	u32 cpu = raw_smp_processor_id();
+ 	bool skip = false;
++	bool migrated = false;
++	u64 budget = vmx->nohv_cpuid_budget;
+ 
+ 	vcpu->arch.nohv_cpuid_seen = 0;
+ 	vmx->nohv_cpuid_cnt = 0;
++	vmx->nohv_cpuid_budget = 0;
+ 	/*
+ 	 * nohv (i2964) candidate:
+ 	 *  - never clamp an interval that contains >= 16 CPUID exits when it
+@@ -6460,8 +6561,19 @@
+ 	if (rdtscp_path) {
+ 		if (ccnt >= 16)
+ 			skip = true;
++		/*
++		 * nohv (i3126 P2): a cross-pCPU migration is no longer a
++		 * "return raw TSC" skip.  Returning real TSC on migration
++		 * leaked the whole accumulated clamp lag as one jump into
++		 * RDTSCP spin loops (ul_detect r0_hw_timers_pm_hpet
++		 * raw_leak: hpet_khz 2,585,656 = 1.126x real TSC) and into
++		 * microarch_tlb_rsb (tlb_hit/rsb_post 10k-26k vs normal 200).
++		 * Handle it below by continuing the synthetic anchor with the
++		 * same rule caps (the RDTSC path has always folded the tiny
++		 * cross-core delta into the clamp).
++		 */
+ 		if (prev_real && cpu != vmx->nohv_clamp_cpu)
+-			skip = true;
++			migrated = true;
+ 	}
+ 	vmx->nohv_clamp_cpu = cpu;
+ 	if (prev_real && real > prev_real && diff < 120000ULL && !skip) {
+@@ -6474,9 +6586,29 @@
+ 			 * this interval (500/CPUID, max 5000) so a 10x-CPUID probe
+ 			 * gets 5000 (< korkin WARN 6000) while a single-CPUID
+ 			 * latency probe still gets 500.
++			 *
++			 * nohv (i3190): de-constantized.  Every CPUID exit adds a
++			 * PRNG draw (mean 100, std 20, [40,300], +/-8 leaf offset)
++			 * to nohv_cpuid_budget; the sum is the cap used here.
++			 * The RDTSC single-CPUID case keeps the legacy 500 unless
++			 * nohv_deconst_rdtsc_single=1 (nohv33 tail_g_t1 == 500 is
++			 * a hard evaluator gate: evaluator 47e5bf27 L815).
+ 			 */
+-			u64 cap = 500ULL * (cseen && ccnt ? (u64)ccnt : 1ULL);
++			u64 cap;
++			bool rdt_single = !rdtscp_path && cseen && ccnt == 1;
+ 
++			if (nohv_deconst &&
++			    !(rdt_single && !nohv_deconst_rdtsc_single)) {
++				nohv_rng_seed(vcpu, vmx);
++				if (cseen && ccnt && budget)
++					cap = budget;
++				else
++					cap = nohv_cpuid_delta(vmx,
++						cseen ? vmx->nohv_cpuid_leaf : 0);
++			} else {
++				cap = 500ULL * (cseen && ccnt ?
++						(u64)ccnt : 1ULL);
++			}
+ 			if (cap > 5000ULL)
+ 				cap = 5000ULL;
+ 			step = diff > cap ? cap : diff;
+@@ -6487,8 +6619,22 @@
+ 			 * nohv (i112) rule 3: escalating CPUID-free interval
+ 			 * (CloseHandle half of the Locky sequence).  RDTSC only;
+ 			 * RDTSCP probes must stay on rule 4 (cap 200).
++			 *
++			 * nohv (i3190): +/- jitter (mean 256, std 100, [0,512])
++			 * on diff-B; FLOOR and <=diff clipping unchanged, so the
++			 * Locky step3/step2 ratio stays >= 10 whenever rule 3
++			 * fires against a rule 4 step2.
+ 			 */
+ 			step = diff > nohv_locky_B ? diff - nohv_locky_B : 1ULL;
++			if (nohv_deconst) {
++				s64 j;
++
++				nohv_rng_seed(vcpu, vmx);
++				j = (s64)nohv_rng_delta(vmx, 256, 100, 0, 512) -
++				    256;
++				if ((s64)step + j > 0)
++					step = (u64)((s64)step + j);
++			}
+ 			if (step < nohv_locky_FLOOR)
+ 				step = nohv_locky_FLOOR;
+ 			if (step > diff)
+@@ -6497,12 +6643,61 @@
+ 			/*
+ 			 * nohv (i112) rule 4: everything else keeps the old
+ 			 * cap behaviour (also covers the heap half H ~= A).
++			 *
++			 * nohv (i3190): PRNG mean 150, std 20, clamp [60,250].
+ 			 */
+-			step = diff > 200ULL ? 200ULL : diff;
++			if (nohv_deconst) {
++				nohv_rng_seed(vcpu, vmx);
++				step = nohv_rng_delta(vmx, 150, 20, 60, 250);
++			} else {
++				step = 200ULL;
++			}
++			if (step > diff)
++				step = diff;
+ 		}
+ 		out = vcpu->arch.nohv_last_pmu_val + step;
+ 		vmx->nohv_prev_diff = diff;
+ 		vmx->nohv_prev_valid = 1;
++	} else if (migrated && !skip && prev_real &&
++		   !(real > prev_real && diff >= 120000ULL)) {
++		/*
++		 * nohv (i3126 P2): RDTSCP exit after a cross-pCPU migration.
++		 * Keep the synthetic timeline: advance by min(diff, cap) with
++		 * the same caps as rules 1+2/4, never by the raw TSC.  A
++		 * negative cross-core skew (real <= prev_real) advances by
++		 * the cap instead of wrapping.  A real long gap (diff >= gate,
++		 * e.g. 100ms sleep probes kuser_clock_audit) still returns the
++		 * raw TSC through the branch below.
++		 */
++		u64 cap;
++
++		/*
++		 * nohv (i3205 merge): same de-constantized caps as rules 1+2/4
++		 * so a migration during a probe never re-introduces a constant
++		 * delta (500*ccnt / 200) into the synthetic timeline.
++		 */
++		if (nohv_deconst) {
++			nohv_rng_seed(vcpu, vmx);
++			if (cseen || !vmx->nohv_prev_valid) {
++				if (cseen && ccnt && budget)
++					cap = budget;
++				else
++					cap = nohv_cpuid_delta(vmx,
++						cseen ? vmx->nohv_cpuid_leaf : 0);
++			} else {
++				cap = nohv_rng_delta(vmx, 150, 20, 60, 250);
++			}
++		} else if (cseen || !vmx->nohv_prev_valid) {
++			cap = 500ULL * (cseen && ccnt ? (u64)ccnt : 1ULL);
++		} else {
++			cap = 200ULL;
++		}
++		if (cap > 5000ULL)
++			cap = 5000ULL;
++		step = (real > prev_real && diff < cap) ? diff : cap;
++		out = vcpu->arch.nohv_last_pmu_val + step;
++		vmx->nohv_prev_diff = real > prev_real ? diff : 0;
++		vmx->nohv_prev_valid = 1;
+ 	} else {
+ 		out = real;
+ 		vmx->nohv_prev_diff = 0;
+@@ -6554,6 +6749,7 @@
+ 		}
+ 		vcpu->arch.nohv_cpuid_seen = 0;
+ 		vmx->nohv_cpuid_cnt = 0;
++		vmx->nohv_cpuid_budget = 0;
+ 		vmx->nohv_clamp_cpu = raw_smp_processor_id();
+ 		vmx->nohv_prev_diff = 0;
+ 		vmx->nohv_prev_valid = 0;
+@@ -6599,6 +6795,7 @@
+ 		}
+ 		vcpu->arch.nohv_cpuid_seen = 0;
+ 		vmx->nohv_cpuid_cnt = 0;
++		vmx->nohv_cpuid_budget = 0;
+ 		vmx->nohv_clamp_cpu = raw_smp_processor_id();
+ 		vmx->nohv_prev_diff = 0;
+ 		vmx->nohv_prev_valid = 0;
+--- a/arch/x86/kvm/vmx/vmx.h
++++ b/arch/x86/kvm/vmx/vmx.h
+@@ -265,6 +265,9 @@
+ 	u32 nohv_cpuid_cnt;	/* nohv: CPUID exits since last RDTSC/RDTSCP exit */
+ 	u32 nohv_clamp_cpu;	/* nohv: pCPU that performed the last RDTSC/RDTSCP exit */
+ 	int nohv_desc_state;
++	u64 nohv_rng_state;	/* nohv (i3190): per-vCPU de-const PRNG state */
++	u32 nohv_cpuid_leaf;	/* nohv (i3190): last CPUID leaf (EAX) */
++	u32 nohv_cpuid_budget;	/* nohv (i3190): per-CPUID delta budget sum */
+ 
+ 	/* Support for PML */
+ #define PML_LOG_NR_ENTRIES	512

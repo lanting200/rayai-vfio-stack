@@ -1,0 +1,57 @@
+# KVM next rebuild 构建记录（staged 新模块台账 — i3152 应用态编译）
+
+生成：2026-12-30（i3152 编译 → i3158 next-rebuild 预置副本登记）
+状态：**已在 i3164 next rebuild 窗成对装载并实测**（2026-12-30 21:06–21:24 CST；3 轮 full-72
+95.65 / 94.73 / 95.28 全 S）；窗后 `01_module_swap_root.sh reverse` 已回滚到 §2 现役 pair
+（kvm `95F9EB6F…` / kvm-intel `6584426815…`，zst `da50b22b…`/`f7ea9fac…`），现役 live 模块/zst 未残留新 pair。
+编译命令：`make -j16 M=arch/x86/kvm modules`（rc=0；树基线上 apply `ebf9308a…` 整合 patch）
+
+## 1. 新模块身份（staged，必须成对替换）
+
+| 项 | `kvm.ko`（新，staged） | `kvm-intel.ko`（新，staged） |
+|---|---|---|
+| srcversion | `9687B612A8DAC45AAF4083F` | `00EC020E3AC3D0B497347B6` |
+| .ko sha256（uncompressed） | `993003969dd40dfe5599ad30b1235e51d55f8bbd93c22a73780574e7455ed948` | `7a0df2fc02089994eb041f5c7aaacc326e0c607728474692a4cc7ccd4909ed99` |
+| .ko size (B) | 28570552 | 12645888 |
+| .ko.zst sha256 | `02b6148e6581d61abc2d128b71676294991e374e19ed30a125e36ad40334fb8f` | `e378665ec2ab58fb86dbc00988c9a7f01bf9576cc07b86a11d0c9bbd2cbcc206` |
+| .ko.zst size (B) | 5310669 | 2218729 |
+| 源路径（staged） | `tasks/11/i3152/staged/kvm.ko.zst` | `tasks/11/i3152/staged/kvm-intel.ko.zst` |
+| vermagic | `7.0.0-48-generic SMP preempt mod_unload modversions` | 同左 |
+
+## 2. 现役（rollback 回滚点，未动）
+
+| 项 | `kvm.ko`（live） | `kvm-intel.ko`（live） |
+|---|---|---|
+| srcversion | `95F9EB6F1AC8658C1FB9B0D` | `65844268154C8CDC0768CF5` |
+| .ko sha256 | `0acf1f5c0c74830dc838e24f8c99b9e60538b78537da4b76267bab753f4ba935` | `87253b0a6cbbc36153bd9dd73efa984c17579e16222306043abb0d116691f8f8` |
+| .ko size (B) | 28567688 | 12644392 |
+| .ko.zst sha256 | `da50b22b6bbc852c2bccd4585425880fffd7fe2be67d629b9f7682a479e2ae95` | `f7ea9fac7109fc32626bb42a6868305cc27d064fc4595c0c13dce79719a66621` |
+| .ko.zst size (B) | 5309048 | 2231306 |
+| 源路径 | `/lib/modules/7.0.0-48-generic/kernel/arch/x86/kvm/kvm.ko.zst` | `/lib/modules/7.0.0-48-generic/kernel/arch/x86/kvm/kvm-intel.ko.zst` |
+
+## 3. 必须成对替换（modversions 实测，i3152）
+
+- 新 `kvm.ko` vs live `kvm.ko`：`__kcrctab_gpl` DIFF —— 181 个 GPL 导出符号中 **107 个 CRC 变化**；
+  `__ksymtab_gpl` 同（370 条）。
+- 新 `kvm-intel.ko` vs live `kvm-intel.ko`：`__versions` 表 DIFF（27136 B 对 27136 B）。
+- ⇒ **`kvm.ko` 与 `kvm-intel.ko` 必须同批替换**（先 `rmmod kvm_intel` 再 `rmmod kvm`，先 `insmod` 新 kvm 再 kvm-intel）。
+- `kvm-amd.ko`：树内重编（`2b6e0ceb…` / sv `A19CDE48AE2BA439E097EE3`）但 live 不加载、**不暂存、不动**
+  （live kvm-amd.ko.zst `394f7a56…` 为 Dec-2 原件，未动）。
+
+## 4. 换装/回滚要点（照 i3140 runbook 07 §4/§7）
+
+1. 前置：无 GUARD/qemu/swtpm/watchdog、模块 refcnt=0、live zst == `da50b22b…`/`f7ea9fac…`、
+   baseline `06851ee2…`（10 行）——不符停手。
+2. 备份 live 两 zst 到窗口目录（回滚点）；
+3. 同批 `install -m644` staged 两件 zst（解压前校 zst sha；解压后校 ko sha == 上表）；
+4. 更新 baseline 两行（旧→新 zst sha）并 `sha256sum -c`；`depmod -a 7.0.0-48-generic`；
+5. `rmmod kvm_intel && rmmod kvm` → `insmod` 新 kvm → `insmod` 新 kvm-intel 带参数
+   `nohv_tf_dbfix=1 nohv_locky_B=3000 nohv_locky_SLOPE=200 nohv_locky_MIN=2300 nohv_locky_FLOOR=5000`；
+6. readback：`kvm` sv == `9687B612A8DAC45AAF4083F`、`kvm_intel` sv == `00EC020E3AC3D0B497347B6`、
+   5 参数 readback == 3000/200/2300/5000/1 —— 任一不符立即按 reverse 回旧对；
+7. 回滚：恢复旧 zst + baseline 两行 + depmod + 重载 → `95F9EB6F…` / `6584426815…`。
+
+## 5. 红线
+
+- 本记录不含 pfx / 私钥 / 口令；不 push；不改 live 模块 / live zst / 官方 run.sh `62a7c46f` / 锚点 `1007a416`。
+- 台账原始证据：`tasks/11/i3152/02_SRCVERSION_COMPARISON_i3152.md`、`tasks/11/i3152/staged/SHA256SUMS`。

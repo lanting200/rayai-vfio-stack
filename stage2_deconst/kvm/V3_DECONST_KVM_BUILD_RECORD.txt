@@ -1,0 +1,112 @@
+==============================================================================
+V3 DECONST · KVM BUILD RECORD（goal 2979 stage2 · 选项 B 合流 pair · i3210 编译）
+==============================================================================
+generated   : 2026-12-31（任务 11 / i3215 v3 交付预备副本；零窗口、只读整理，NON-APPLIED）
+source build: i3210（2026-12-30 23:46–23:52 CST 零窗口编译验证；未启窗、未触 live）
+tree        : /var/lib/rayai/data/tasks/10/i2688/build/sandbox_v3_F（1.9G 权威源树，原位编译，未复制）
+patch       : kvm/V3_DECONST_merged_deconst_candA_CANDRULE_i3205.diff
+patch sha   : d51f2f25c6c4d369fa8939ea47c7c56646052f3ed7dc0056bbda3131832878ad
+              (373 行 / 15 hunk / 5 文件；i3205 3 向合并 deconst i3190 466d6f8c × candA+CAND-RULE i3140 ebf9308a)
+base vmx.c  : 630a0b639286b84829efbb7391035e90451f2e7288ff4231767c13110074db6b
+
+------------------------------------------------------------------------------
+1. 编译记录（i3210 实测，logs/make_i3210.log）
+------------------------------------------------------------------------------
+command     : cd <tree> && /usr/bin/time -v make -j16 M=arch/x86/kvm modules
+MAKE_RC     : 0
+wall        : 0:13.24
+max RSS     : 448368 KB
+CC count    : 53 条 CC [M]（含 vmx/vmx.o、virt/kvm/*、全部 kvm-intel 单元）
+offsets     : CC kvm-asm-offsets.s -> UPD kvm-asm-offsets.h（真重生成）
+              VMX_spec_ctrl 7176 -> 7240（= i3152 组合 build 观测值）
+              SVM_current_vmcb 6848 -> 6936；SVM_spec_ctrl 6896 -> 6984；SVM_vmcb01 6816 -> 6904
+              kvm-asm-offsets.h sha: ecc61940…（build 前 97302e1e…）
+apply       : patch -p1 --batch rc=0（无 .rej/.orig）；dry-run rc=0
+reverse     : patch -p1 -R --batch rc=0 -> 5 文件逐字节回基线（dry-run rc=0 复核）
+tree state  : reverse 后基线 5 件 sha 全回（x86.c 48ed4923 / pmu.c 3b2b488a /
+              kvm_host.h a55ffbda / vmx.c 630a0b63 / vmx.h e6f0f01d）；live/run.sh/
+              baseline/门限/交付包全程未触；df 仍 18G（未复制树）
+
+------------------------------------------------------------------------------
+2. 选项 B 新 pair 台账（必须成对；sha256 / size / srcversion / zst）
+------------------------------------------------------------------------------
+kvm.ko
+  size       : 28570552 B
+  sha256     : 993003969dd40dfe5599ad30b1235e51d55f8bbd93c22a73780574e7455ed948
+  srcversion : 9687B612A8DAC45AAF4083F
+  zst sha256 : 02b6148e6581d61abc2d128b71676294991e374e19ed30a125e36ad40334fb8f
+  zst size   : 5310669 B
+  备注       : 与 i3152 组合 pair 的 kvm.ko 逐字节相同（cmp OK；deconst 仅改 vmx.c/vmx.h）；
+               它 != 旧对 kvm.ko（0acf1f5c / 95F9EB6F / da50b22b）
+
+kvm-intel.ko
+  size       : 12680192 B
+  sha256     : f1eb2b2f598f4e06f1d1cbd815e0a45ff8a50ef23d99945cd5f2ac741a555d60
+  srcversion : E393B4094C9C43197B6C01F
+  zst sha256 : 75d4154fc95a923f505c05bd597e479803273588e5e261767e33f0f253d79bff
+  zst size   : 2226526 B
+  备注       : 新件；!= 旧 65844268154C8CDC0768CF5、!= i3152 00EC020E3AC3D0B497347B6、
+               != i3196 deconst-only 3F3C39689CF0AFBE51D5DA2
+
+kvm-amd.ko（树内重编，不暂存、live 不加载）
+  size       : 6783848 B
+  sha256     : 2b6e0ceb4f920897b3ff26b04be165f8a2ec82878bdb6241c0f2e37027e55168
+
+vermagic（两件）: 7.0.0-48-generic SMP preempt mod_unload modversions（与 live 一致）
+zstd        : /opt/rayai/python/bin/zstd -q -T0 -19 -f -o staged/<ko>.zst <ko>（zstd v1.5.5）
+              zstd -t 两件 OK；解压 sha == ko sha（99300396 / f1eb2b2f）；staged/SHA256SUMS 2/2 OK
+
+------------------------------------------------------------------------------
+3. 成对性（modversions 实证，i3210 logs/pairing_evidence.txt）
+------------------------------------------------------------------------------
+old pair      : kvm   sv 95F9EB6F  __kcrctab_gpl 82ead2668d25689d  __versions bdd6eeae433e8002
+                intel sv 6584426815  __versions  f26571343ec8f439
+i3152 combo   : kvm   sv 9687B612  __kcrctab_gpl 52db952f006cd9b6  __versions bdd6eeae433e8002
+                intel sv 00EC020E  __versions  df691aef216c237e
+V3 (i3210)    : kvm   sv 9687B612  __kcrctab_gpl 52db952f006cd9b6  __versions bdd6eeae433e8002
+                intel sv E393B409  __versions  df691aef216c237e
+=> V3 kvm.ko (= i3152 kvm.ko 字节) 与 V3 kvm-intel.ko 的 CRC 表互相匹配（52db952f <-> df691aef）。
+=> 必须成对替换：先 rmmod kvm_intel -> rmmod kvm，再 insmod 新 kvm -> insmod 新 kvm-intel。
+=> 拒用（不得与 V3 混配）：
+   - 旧对 95F9EB6F / 6584426815（zst da50b22b / f7ea9fac）—— 仅回滚点
+   - i3152 kvm-intel 00EC020E / 7a0df2fc / e378665e —— 拒用：CRC 表（df691aef）虽与 V3 kvm.ko
+     可配，但它是 candA+CAND-RULE（无 deconst）的旧 kvm-intel；用它会变成 legacy 常数行为、deconst 不生效
+   - i3196 deconst-only kvm-intel 3F3C3968 / 09100746 / 9c67c602（不含 candA/CAND-RULE；CRC f2657134 属旧对口径）
+   - i3196 deconst-only kvm.ko 等价于旧对 0acf1f5c / 95F9EB6F / da50b22b（不得与 V3 kvm-intel 混用）
+
+------------------------------------------------------------------------------
+4. 模块参数默认值（二进制实测，i3210 03）
+------------------------------------------------------------------------------
+既有 6 参数（与基线一致，未被本补丁改动）：
+  nohv_desc_trap   int    默认 0（.bss）          —— 窗口惯例 insmod 传 nohv_desc_trap=0
+  nohv_tf_dbfix    int    默认 0（.bss）          —— 窗口惯例 insmod 传 nohv_tf_dbfix=1
+  nohv_locky_B     ullong 默认 3000（.data 0xbb8）
+  nohv_locky_SLOPE ullong 默认 1500（.data 0x5dc）—— 窗口惯例 insmod 传 nohv_locky_SLOPE=200
+  nohv_locky_MIN   ullong 默认 6000（.data 0x1770）—— 窗口惯例 insmod 传 nohv_locky_MIN=2300
+  nohv_locky_FLOOR ullong 默认 5000（.data 0x1388）—— 窗口惯例 insmod 传 nohv_locky_FLOOR=5000
+新增 2 参数（去常数化）：
+  nohv_deconst               int 默认 1（.data @0x2fd0 = 0x1）
+  nohv_deconst_rdtsc_single  int 默认 0（.bss -> 0）
+  -> 二进制默认 = PlanA（RDTSC 单 CPUID 仍 500）；PlanB 需显式 insmod
+     nohv_deconst=1 nohv_deconst_rdtsc_single=1 并 sysfs 读回（详见 V3_DECONST_PARAM_CORRIGENDUM.md）
+
+kvm.ko 侧参数（本补丁不触）：nohv_rewind_adaptive（bool 默认 true=Y）、
+  nohv_hpet_fastpath（默认 off=N）、nohv_hpet_hits（只读）
+
+------------------------------------------------------------------------------
+5. 回滚点（现行 live；零窗口整理时未动）
+------------------------------------------------------------------------------
+kvm      : sv 95F9EB6F1AC8658C1FB9B0D / ko 0acf1f5c0c74830dc838e24f8c99b9e60538b78537da4b76267bab753f4ba935 / zst da50b22b6bbc852c2bccd4585425880fffd7fe2be67d629b9f7682a479e2ae95
+kvm-intel: sv 65844268154C8CDC0768CF5 / ko 87253b0a6cbbc36153bd9dd73efa984c17579e16222306043abb0d116691f8f8 / zst f7ea9fac7109fc32626bb42a6868305cc27d064fc4595c0c13dce79719a66621
+run.sh   : 62a7c46fafa5d7e633914670baf60fcdfc8d4f2a51be947b3d0cf60082d349e0（官方）
+baseline : original.sha256 sha 06851ee2…（10 行，-c 10/10 OK）
+（窗口内 A2 run.sh 9db22d7f 为临时，收窗回 62a7c46f；QEMU 锚点 1007a416 不动，private_ebx8 0cbd02ba）
+
+------------------------------------------------------------------------------
+6. 窗口结果（窗测值（已填，见 docs/V3_WINDOW_TBD_CHECKLIST.md））
+------------------------------------------------------------------------------
+3 轮 full-72 分数/评级： r1=95.65 S / r2=95.65 S / r3=94.73 S (mean=95.34)（来源：窗内 ul_report JSON；见 docs/V3_WINDOW_TBD_CHECKLIST.md）
+逐项非 PASS 并集       ： union N=6: r0_below4g_arena_and_pmu_p7, r0_ipi_and_nmi_audit, r0_xcore_tsc_skew, r3_multicore_cpuid_contention, r3_vanguard_platform_audit, smp_dual_core_counter; new_vs_i3164(6)=0; new_vs_i3137(8)=0
+五工具/GPU/CPU-Z 回归  ： nohv33 PASS=27 FAIL=1 SKIP=2; pafish OK=51 TRACED=7 FAIL=0; hvdet Passed=3 n=4; vmpcheck IsProtected=1 IsVM=0; al-khaser 40 lines 11 GOOD 7 BAD; GPU 4x10de count=4 ok=4 smi_rc=0; CUDA kernels=8 mismatches=0; CPU-Z L5630 / CPUID CPUID / Ext 6.2C / Stepping B1 / MaxLeaf 0000000Dh
+本记录仅含确定性编译台账，不含任何未取得数值。
+==============================================================================

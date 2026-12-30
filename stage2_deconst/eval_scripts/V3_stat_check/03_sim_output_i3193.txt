@@ -1,0 +1,60 @@
+==============================================================================
+i3193 03_sim_deconst  (i3190 diff 466d6f8c; static only)
+==============================================================================
+PASS rule1+2 base mean ~100 (90..110)                           {'n': 50000, 'mean': 99.911, 'std': 19.6153, 'min': 40, 'p05': 67.0, 'p25': 86.0, 'p50': 100.0, 'p75': 113.0, 'p95': 132.0, 'p99': 145.0, 'max': 165, 'unique': 125}
+PASS rule1+2 base std 15..30                                    {'n': 50000, 'mean': 99.911, 'std': 19.6153, 'min': 40, 'p05': 67.0, 'p25': 86.0, 'p50': 100.0, 'p75': 113.0, 'p95': 132.0, 'p99': 145.0, 'max': 165, 'unique': 125}
+PASS rule1+2 base range inside [40,300]                         min=40 max=165
+PASS rule4 mean ~150 (135..165)                                 {'n': 50000, 'mean': 149.9902, 'std': 19.6242, 'min': 88, 'p05': 117.0, 'p25': 137.0, 'p50': 150.0, 'p75': 163.0, 'p95': 183.0, 'p99': 195.0, 'max': 216, 'unique': 129}
+PASS rule4 std 15..30                                           {'n': 50000, 'mean': 149.9902, 'std': 19.6242, 'min': 88, 'p05': 117.0, 'p25': 137.0, 'p50': 150.0, 'p75': 163.0, 'p95': 183.0, 'p99': 195.0, 'max': 216, 'unique': 129}
+PASS rule4 range inside [60,250]                                min=88 max=216
+PASS rule3 jitter std>30 & range inside [-256,256]              {'n': 50000, 'mean': -0.2129, 'std': 99.6467, 'min': -256, 'p05': -165.0, 'p25': -70.0, 'p50': 0.0, 'p75': 69.0, 'p95': 166.0, 'p99': 228.0, 'max': 256, 'unique': 513}
+PASS legacy ul_detect rdtscp_cpuid_latency p50<=500             p50=500.0 std=0.0
+PASS legacy ul_detect korkin_10x med<=6000                      med=5000.0 p95=5000.0 max=5000
+PASS legacy ul_detect hv_ext p50<=900                           p50=500.0
+PASS legacy ul_detect 0d/0b abs p50 low                         0d=500.0 0b=500.0 ratios=1.00/1.00
+PASS legacy ul_detect cold32 p50<=700                           p50=500.0 max_leaf_p50=500.0
+PASS legacy ul_detect vmi |vmi-adj|<=0.25*adj+120               delta=0.0 limit=245.0
+PASS legacy ul_detect canary code_mix p50<=500 & spikes<8       p50=200.0 max=500 spikes=0
+PASS legacy kuser 40ms raw err<=15% (fresh/reset/300)           err=0.0000% / 0.0000% / 2.1010% (stress2000=14.0066%)
+PASS legacy multiclock 100ms qpc_ms in [75,200] & |qpc-100|<=35 ms=100.00 / 100.00 / 100.84 / 105.60 (stress)
+PASS legacy nohv33 g_t1 == 500 exact                            [500, 500, 500, 500, 500, 500, 500, 500, 500, 500]
+PASS planA ul_detect rdtscp_cpuid_latency p50<=500              p50=92.0 std=19.3415
+PASS planA ul_detect korkin_10x med<=6000                       med=919.0 p95=1023.0 max=1114
+PASS planA ul_detect hv_ext p50<=900                            p50=105.0
+PASS planA ul_detect 0d/0b abs p50 low                          0d=108.0 0b=108.0 ratios=1.17/1.17
+PASS planA ul_detect cold32 p50<=700                            p50=101.0 max_leaf_p50=111.0
+PASS planA ul_detect vmi |vmi-adj|<=0.25*adj+120                delta=2.0 limit=144.5
+PASS planA ul_detect canary code_mix p50<=500 & spikes<8        p50=151.0 max=207 spikes=0
+PASS planA kuser 40ms raw err<=15% (fresh/reset/300)            err=0.0000% / 0.0000% / 2.2503% (stress2000=15.0042%)
+PASS planA multiclock 100ms qpc_ms in [75,200] & |qpc-100|<=35  ms=100.00 / 100.00 / 100.90 / 106.00 (stress)
+PASS planA nohv33 g_t1 == 500 exact                             [500, 500, 500, 500, 500, 500, 500, 500, 500, 500]
+PASS planB ul_detect rdtscp_cpuid_latency p50<=500              p50=92.0 std=19.3415
+PASS planB ul_detect korkin_10x med<=6000                       med=919.0 p95=1023.0 max=1114
+PASS planB ul_detect hv_ext p50<=900                            p50=105.0
+PASS planB ul_detect 0d/0b abs p50 low                          0d=108.0 0b=108.0 ratios=1.17/1.17
+PASS planB ul_detect cold32 p50<=700                            p50=101.0 max_leaf_p50=111.0
+PASS planB ul_detect vmi |vmi-adj|<=0.25*adj+120                delta=2.0 limit=144.5
+PASS planB ul_detect canary code_mix p50<=500 & spikes<8        p50=151.0 max=207 spikes=0
+PASS planB kuser 40ms raw err<=15% (fresh/reset/300)            err=0.0000% / 0.0000% / 2.2503% (stress2000=15.0042%)
+PASS planB multiclock 100ms qpc_ms in [75,200] & |qpc-100|<=35  ms=100.00 / 100.00 / 100.90 / 106.00 (stress)
+PASS planB nohv33 g_t1 in [1,500] (goal/B)                      [74, 114, 108, 126, 82, 119, 105, 111, 92, 93]
+PASS nohv33 g_t3 model 1<=x<=500                                {'n': 20000, 'mean': 212.715, 'std': 7.991, 'min': 204, 'p05': 204.0, 'p25': 207.0, 'p50': 210.0, 'p75': 216.0, 'p95': 229.0, 'p99': 239.0, 'max': 260, 'unique': 55}
+PASS legacy timing_6 PASS(uc>=40*wb) all grid                   max_wb=6000 min_wb=200 uc_min=319854 max_40wb=240000 margin=79854
+PASS planA timing_6 PASS(uc>=40*wb) all grid                    max_wb=5985 min_wb=41 uc_min=319854 max_40wb=239400 margin=80454
+PASS planB timing_6 PASS(uc>=40*wb) all grid                    max_wb=5985 min_wb=41 uc_min=319854 max_40wb=239400 margin=80454
+PASS legacy pafish cpu_rdtsc 0<avg<750                          avg=500
+PASS legacy pafish force_vmexit 0<avg<1000                      avg=500
+PASS legacy al-khaser rdtsc_vmexit 0<avg<1000                   avg=500 margin=500
+PASS planA pafish cpu_rdtsc 0<avg<750                           avg=87
+PASS planA pafish force_vmexit 0<avg<1000                       avg=500
+PASS planA al-khaser rdtsc_vmexit 0<avg<1000                    avg=500 margin=500
+PASS planB pafish cpu_rdtsc 0<avg<750                           avg=87
+PASS planB pafish force_vmexit 0<avg<1000                       avg=88
+PASS planB al-khaser rdtsc_vmexit 0<avg<1000                    avg=76 margin=924
+PASS legacy Locky 10 rounds >=1 GOOD (MC p>0.999)               p=1.00000000 mean_good=6.586 min_good_ratio=29 max_bad_ratio=0
+PASS planA Locky 10 rounds >=1 GOOD (MC p>0.999)                p=1.00000000 mean_good=6.586 min_good_ratio=26 max_bad_ratio=0
+PASS planB Locky 10 rounds >=1 GOOD (MC p>0.999)                p=1.00000000 mean_good=6.586 min_good_ratio=26 max_bad_ratio=0
+PASS Locky warm grid has GOOD region (heap<gap+200)             {'good': 100, 'bad': 40, 'max_good_ratio': 71, 'min_good_ratio': 42, 'max_bad_ratio': 2}
+
+SUMMARY PASS=54 FAIL=0
+WROTE 03_sim_output_i3193.json

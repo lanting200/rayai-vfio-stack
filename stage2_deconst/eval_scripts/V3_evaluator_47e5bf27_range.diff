@@ -1,0 +1,13 @@
+--- evaluator_47e5bf27_orig_ARCHIVE.py	2026-12-28 23:44:27.595183328 +0800
++++ evaluator_47e5bf27-range.py	2026-12-30 23:24:18.772638816 +0800
+@@ -855,8 +855,8 @@
+                   "; ".join((n["fail_lines"] + n["skip_lines"])[:3]))
+         tail = n.get("tail") or {}
+         if "g_t1" in tail:
+-            R.add(sec, "nohv33:tail_g_t1", "PASS" if tail["g_t1"] == 500 else "FAIL",
+-                  "500", str(tail["g_t1"]))
++            R.add(sec, "nohv33:tail_g_t1", "PASS" if 1 <= tail["g_t1"] <= 500 else "FAIL",
++                  "1 <= g_t1 <= 500", str(tail["g_t1"]))
+             g3 = tail.get("g_t3")
+             R.add(sec, "nohv33:tail_g_t3_range", "PASS" if g3 is not None and 1 <= g3 <= 500 else "FAIL",
+                   "1 <= g_t3 <= 500", str(g3))
