@@ -146,7 +146,7 @@ args=(
   -device e1000e,id=eth0,netdev=net0,bus=pcie.0,addr=0x3,mac=3c:7c:3f:8a:2b:1c
   -audiodev driver=none,id=silent -device ich9-intel-hda,id=hda,bus=pcie.0,addr=0x4 -device hda-duplex,bus=hda.0,audiodev=silent
   -chardev socket,id=tpmchar,path="$W/swtpm.sock" -tpmdev emulator,id=tpm0,chardev=tpmchar -device tpm-crb,tpmdev=tpm0
-  -rtc base=localtime,clock=host,driftfix=slew -vnc 127.0.0.1:1
+  -rtc base=localtime,clock=host,driftfix=slew
   -qmp unix:"$W/qmp.sock",server=on,wait=off -pidfile "$W/qemu.pid"
 )
 printf '%q ' "$QEMU_BIN" "${args[@]}" > "$log.args"
